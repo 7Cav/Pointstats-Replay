@@ -1,0 +1,22 @@
+# HLL Match Recorder
+
+Records Hell Let Loose (Vietnam and WWII) matches from CRCON and replays them on a 2D map, to review positioning after EXFOR, SP, operations and FTX.
+
+**Status:** proof of concept, not running yet.
+
+## How it works
+- Reads player positions (every 2 s) and game logs from **CRCON**, using a read-only account. It never opens its own RCON connection to the game servers.
+- Saves each match as a small compressed file (about 0.5–2 MB per 1h30 match).
+- Replays matches on a 2D map with a timeline. Garrisons, outposts and vehicles are estimated from player movement and shown as estimates.
+- Private, invite-only access. Optional admin-only live map.
+
+## Project layout
+| Folder | What goes there |
+| --- | --- |
+| `recorder/` | Python service that reads from CRCON and saves matches |
+| `web/` | Web API and the 2D map viewer |
+| `maps/` | Map images and their calibration |
+| `docs/` | Technical plan and notes |
+
+## Configuration
+Copy `.env.example` to `.env` and fill it in. **`.env` holds secrets and is never committed.**
