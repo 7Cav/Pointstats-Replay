@@ -148,10 +148,18 @@ class ServerRecorder(threading.Thread):
         if not self.match and map_id and map_id != self.ended_map:
             # Accept the MATCH START time if the game state agrees with it
             # (avoids opening the new match on the old map's end screen)
-            if self.pending_start and (played < 600 or abs(now - self.pending_start - played) < 900):
+            # Offensive/skirmish clocks do not count time played like Warfare: trust MATCH START there
+            warfare = (cur.get("game_mode") or "warfare") == "warfare"
+            if self.pending_start and (not warfare or played < 600 or abs(now - self.pending_start - played) < 900):
                 self._open_match(cur, self.pending_start, "MATCH START")
                 self.pending_start = None
-            elif not self.pending_start and 30 < remaining < match_time - 30:
+            elif 30 < remaining < match_time - 30:
+                # The clock is running, so a match is in progress. If the MATCH START line
+                # disagrees with the clock (seen on some servers), trust the clock.
+                if self.pending_start:
+                    self.log.warning("MATCH START was %.0f s ago but the game clock says %.0f s played: "
+                                     "using the clock", now - self.pending_start, played)
+                    self.pending_start = None
                 self._open_match(cur, now - played, "joined mid-match")
         if self.match:
             self.match.set_score(int(state.get("allied_score") or 0), int(state.get("axis_score") or 0), now)

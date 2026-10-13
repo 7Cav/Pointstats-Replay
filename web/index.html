@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HLL Match Replays</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23d9b44a%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0f1210; --panel: #171b18; --panel-2: #1e2420; --line: #2c342e;
+    --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c;
+    --us: #4c9aff; --nva: #ff5a4f; --accent: #d9b44a; --live: #3ecf6e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 16px; letter-spacing: .03em; }
+  header h1 a { text-decoration: none; }
+  header .crumb { color: var(--muted); }
+  header .right { margin-left: auto; display: flex; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 11px; font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: #46524a; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 22px 20px 40px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .servers { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .card { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; text-decoration: none; transition: border-color .15s, transform .15s; }
+  .card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .card .top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .card .name { font-size: 17px; font-weight: 650; }
+  .tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .card .stat { color: var(--muted); font-size: 13px; }
+  .card .stat b { color: var(--text); font-weight: 600; }
+  .live { color: var(--live); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 0 var(--live); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(62,207,110,.6); } 70% { box-shadow: 0 0 0 7px rgba(62,207,110,0); } 100% { box-shadow: 0 0 0 0 rgba(62,207,110,0); } }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .toolbar select, .toolbar input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
+  .toolbar .count { color: var(--muted); margin-left: auto; }
+  .list { display: grid; gap: 8px; }
+  .match { display: grid; grid-template-columns: 150px 1fr 120px 90px auto; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+  .match:hover { border-color: #46524a; background: #1a1f1b; }
+  .match .when { font-variant-numeric: tabular-nums; }
+  .match .when small { display: block; color: var(--faint); font-size: 12px; }
+  .match .map { font-weight: 600; }
+  .match .map small { display: block; color: var(--muted); font-weight: 400; font-size: 12px; }
+  .score { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .score .u { color: var(--us); } .score .n { color: var(--nva); } .score .sep { color: var(--faint); padding: 0 4px; }
+  .dur { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 6px; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; font-weight: 600; }
+  .badge.rec { background: rgba(62,207,110,.15); color: var(--live); }
+  .badge.int { background: rgba(217,180,74,.13); color: var(--accent); }
+  .empty, .error { color: var(--muted); padding: 30px; text-align: center; background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; }
+  .error { color: #ffb4ae; }
+  footer { color: var(--faint); font-size: 12px; text-align: center; padding: 10px 20px 24px; }
+  @media (max-width: 760px) {
+    .match { grid-template-columns: 1fr auto; }
+    .match .map { grid-column: 1 / -1; order: -1; }
+    .match .dur { display: none; }
+    .actions .dl { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="#">HLL Match Replays</a></h1>
+  <span class="crumb" id="crumb"></span>
+  <div class="right"><a class="btn" href="/tacmap" target="_blank" rel="noopener">Tactical map</a></div>
+</header>
+<main id="main"><div class="empty">Loading…</div></main>
+<footer>Recorded from CRCON (read-only). Garrisons, outposts and vehicles in replays are estimates.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const GAME = { hllv: 'Vietnam', hll: 'WWII' };
+const TEAMS = { hllv: ['US', 'NVA'], hll: ['Allies', 'Axis'] };
+let servers = [];
+
+const dur = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`; };
+const day = iso => iso ? new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+const time = iso => iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
+const ago = iso => { if (!iso) return ''; const m = (Date.now() - new Date(iso)) / 60000;
+  return m < 60 ? `${Math.max(1, Math.round(m))} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const mode = m => m ? m[0].toUpperCase() + m.slice(1) : '';
+function score(m, game) {
+  if (!m.score) return '<span class="score"><span class="sep">–</span></span>';
+  const [a, b] = TEAMS[game] || TEAMS.hllv;
+  return `<span class="score" title="${a} ${m.score.allies} – ${m.score.axis} ${b}"><span class="u">${a} ${m.score.allies}</span><span class="sep">·</span><span class="n">${m.score.axis} ${b}</span></span>`;
+}
+
+async function getJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); }
+
+async function home() {
+  $('crumb').textContent = ''; document.title = 'HLL Match Replays';
+  servers = await getJSON('/api/servers');
+  if (!servers.length) { $('main').innerHTML = '<div class="empty">No server yet. Add one in .env (SERVERS=...) and start the recorder.</div>'; return; }
+  $('main').innerHTML = '<h2>Servers</h2><div class="servers">' + servers.map(s => `
+    <a class="card" href="#${encodeURIComponent(s.key)}">
+      <div class="top"><span class="name">${esc(s.name)}</span><span class="tag">${esc(GAME[s.game] || s.game)}</span>${s.name !== s.key ? `<span class="tag">${esc(s.key)}</span>` : ''}</div>
+      <div class="stat"><b>${s.matches}</b> recorded match${s.matches === 1 ? '' : 'es'}</div>
+      <div class="stat" style="margin-top:6px">${s.recording ? `<span class="live">Recording now · ${esc(s.recording.map_name)}</span>`
+        : s.last ? `Last: ${esc(s.last.map_name)} · ${ago(s.last.end_utc || s.last.start_utc)}` : 'Nothing recorded yet'}</div>
+    </a>`).join('') + '</div>';
+}
+
+async function serverPage(key) {
+  if (!servers.length) try { servers = await getJSON('/api/servers'); } catch {}
+  const s = servers.find(x => x.key === key) || { key, name: key, game: 'hllv' };
+  $('crumb').innerHTML = `/ ${esc(s.name)}`; document.title = `${s.name} · HLL Match Replays`;
+  const matches = await getJSON('/api/matches/' + encodeURIComponent(key));
+  if (!matches.length) { $('main').innerHTML = `<p><a class="btn" href="#">← Servers</a></p><div class="empty">No match recorded on ${esc(s.name)} yet.</div>`; return; }
+  const keep = $('fMap') ? $('fMap').value : '';
+  const maps = [...new Set(matches.map(m => m.map_name))].sort();
+  $('main').innerHTML = `
+    <div class="toolbar"><a class="btn" href="#">← Servers</a>
+      <select id="fMap"><option value="">All maps</option>${maps.map(m => `<option>${esc(m)}</option>`).join('')}</select>
+      <span class="count" id="count"></span></div>
+    <div class="list" id="list"></div>`;
+  const draw = () => {
+    const f = $('fMap').value, shown = matches.filter(m => !f || m.map_name === f);
+    $('count').textContent = `${shown.length} match${shown.length === 1 ? '' : 'es'}`;
+    $('list').innerHTML = shown.map(m => {
+      const href = `/replay/${encodeURIComponent(key)}/${encodeURIComponent(m.id)}`;
+      const badge = m.status === 'recording' ? '<span class="badge rec">LIVE · recording</span>' : m.status === 'interrupted' ? '<span class="badge int" title="The recorder stopped during this match">partial</span>' : '';
+      return `<div class="match" data-href="${href}">
+        <div class="when">${day(m.start_utc)}<small>${time(m.start_utc)}</small></div>
+        <div class="map">${esc(m.map_name)}${badge}<small>${esc(mode(m.game_mode))} · ${m.players} players</small></div>
+        ${score(m, s.game)}
+        <span class="dur">${dur(m.duration_s)}</span>
+        <div class="actions"><a class="btn primary" href="${href}">▶ Watch</a><a class="btn dl" href="${href}?download=1" title="Save as one .html file">⤓</a></div>
+      </div>`;
+    }).join('');
+    $('list').querySelectorAll('.match').forEach(el => el.onclick = e => { if (!e.target.closest('a')) location.href = el.dataset.href; });
+  };
+  if (maps.includes(keep)) $('fMap').value = keep;
+  $('fMap').onchange = draw; draw();
+}
+
+async function route() {
+  const key = decodeURIComponent(location.hash.slice(1));
+  try { key ? await serverPage(key) : await home(); }
+  catch (e) { $('main').innerHTML = `<div class="error">Could not load the list (${esc(e.message)}). Is the website still running in the terminal?</div>`; }
+}
+window.addEventListener('hashchange', route);
+route();
+setInterval(() => { if (!document.hidden) route(); }, 60000);   // keep "recording now" fresh
+</script>
+</body>
+</html>

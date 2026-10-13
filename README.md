@@ -2,7 +2,7 @@
 
 Records Hell Let Loose (Vietnam and WWII) matches from CRCON and replays them on a 2D map, to review positioning after EXFOR, SP, operations and FTX.
 
-**Status:** proof of concept. The recorder works; the map viewer is next.
+**Status:** proof of concept. The recorder, the replay viewer and a local replay website work. Accounts/login come next.
 
 ## How it works
 - Reads player positions (every 2 s) and game logs from **CRCON**, using a read-only account. It never opens its own RCON connection to the game servers.
@@ -34,6 +34,16 @@ On the Linux VM (24/7), from the project folder:
 sudo docker compose up -d --build
 sudo docker compose logs -f recorder
 ```
+This also starts the website on port 8080 of the VM (home network only until the login exists).
+
+## Watching the replays
+
+Start the website (in a second terminal, the recorder keeps running in the first):
+```
+python recorder/serve.py
+```
+Then open http://localhost:8080 : pick a server, then a match. Each replay can also be downloaded as one .html file.
+There is no login yet, so by default the website only answers the computer it runs on.
 
 Check what was recorded:
 ```

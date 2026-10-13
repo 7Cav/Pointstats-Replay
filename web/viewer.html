@@ -65,6 +65,7 @@
 </head>
 <body>
 <header>
+  <a id="backlink" class="sub" href="/" style="display:none;text-decoration:none">← Matches</a>
   <h1 id="title">HLL Match Replay</h1>
   <span class="sub" id="subtitle"></span>
   <div class="score"><span class="us">US <span id="sc-us">–</span></span><span class="sub">·</span><span class="nva"><span id="sc-nva">–</span> NVA</span></div>
@@ -200,7 +201,8 @@ const ORDER = (() => {   // sector indexes from the US side to the NVA side
 })();
 const AUTO = (MAPD.active || []).map(a => a.i);
 const active = SECTORS.map((s, i) => AUTO[i] ?? null);
-const SCORES = R.events.filter(e => e.a === 'SCORE' && e.us != null).sort((a, b) => a.t - b.t);
+// Sector colours follow the score, which only means "sectors held" in Warfare
+const SCORES = (R.meta.game_mode || 'warfare') === 'warfare' ? R.events.filter(e => e.a === 'SCORE' && e.us != null).sort((a, b) => a.t - b.t) : [];
 function scoreAt(t) {
   if (!SCORES.length) return null; let sc = SCORES[0];
   for (const e of SCORES) { if (e.t > t) break; sc = e; } return sc;
@@ -403,7 +405,7 @@ function renderStrongpoints() {
     html += `<div class="sp-row"><span class="sec">Sector ${k + 1}</span><select data-si="${si}"><option value="">? unknown</option>` +
       s.strongpoints.map((p, j) => `<option value="${j}" ${active[si] === j ? 'selected' : ''}>${esc(p.name)}${AUTO[si] === j ? (conf >= 0.6 ? ' (auto)' : ' (auto, unsure)') : ''}</option>`).join('') + '</select></div>';
   });
-  html += `<div class="sp-note">Found from where players fought. Sector 1 is the US side.${SCORES.length ? '' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
+  html += `<div class="sp-note">Found from where players fought. Sector 1 is the US side.${SCORES.length ? '' : (R.meta.game_mode && R.meta.game_mode !== 'warfare') ? ' Sector colours are shown for Warfare only.' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
   $('sp').innerHTML = html;
   $('sp').querySelectorAll('select').forEach(el => el.onchange = () => { active[+el.dataset.si] = el.value === '' ? null : +el.value; draw(); });
 }
@@ -518,6 +520,8 @@ function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.cli
 
 // ---------- start ----------
 const m = R.meta;
+// Opened from the replay website: link back to this server's match list
+if (location.protocol.startsWith('http') && location.pathname.startsWith('/replay/')) { const b = $('backlink'); b.href = '/#' + encodeURIComponent(m.server); b.style.display = ''; }
 $('title').textContent = `${m.map_name} · ${m.game_mode ? m.game_mode[0].toUpperCase() + m.game_mode.slice(1) : ''}`;
 $('subtitle').textContent = `${m.server} · ${new Date(m.start_utc).toLocaleString()}`;
 if (m.score) { $('sc-us').textContent = m.score.allies; $('sc-nva').textContent = m.score.axis; }

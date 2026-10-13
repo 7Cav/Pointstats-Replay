@@ -27,10 +27,19 @@ OUT = ROOT / "data" / "replays"
 
 
 def read_lines(folder: Path, name: str) -> list:
+    """Read a .jsonl (or .jsonl.xz) file. A match still being recorded can end with
+    a half-written line: such lines are skipped."""
     for path, opener in ((folder / (name + ".xz"), lzma.open), (folder / name, open)):
         if path.exists():
+            out = []
             with opener(path, "rt", encoding="utf-8") as f:
-                return [json.loads(line) for line in f if line.strip()]
+                for line in f:
+                    if line.strip():
+                        try:
+                            out.append(json.loads(line))
+                        except ValueError:
+                            pass
+            return out
     return []
 
 
@@ -80,11 +89,18 @@ def water_mask(map_id: str, cfg: dict) -> dict | None:
                                                 "ytop": cfg["extent"], "ybot": -cfg["extent"]}}
 
 
-def build(folder: Path) -> Path:
+def render(folder: Path) -> str:
+    """The replay page of one match, as HTML text."""
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
-    players = json.loads((folder / "players.json").read_text(encoding="utf-8"))
+    pfile = folder / "players.json"
+    players = json.loads(pfile.read_text(encoding="utf-8")) if pfile.exists() else []
     frames = read_lines(folder, "frames.jsonl")
     events = read_lines(folder, "events.jsonl")
+    # While recording, players.json is saved every 30 s: frames may name newer players
+    top = max((p[0] for f in frames for p in f["p"]), default=-1)
+    top = max([top] + [u[0] for f in frames for u in f.get("u", [])])
+    while len(players) <= top:
+        players.append({"id": f"?{len(players)}", "name": f"(player {len(players)})", "clan": ""})
 
     # Replace player IDs in events by player indexes (IDs never leave the server)
     index = {p["id"]: i for i, p in enumerate(players)}
@@ -122,7 +138,13 @@ def build(folder: Path) -> Path:
         "events": slim_events,
     }
     html = TEMPLATE.read_text(encoding="utf-8")
-    html = html.replace("/*__REPLAY__*/null", json.dumps(replay, separators=(",", ":"), ensure_ascii=False))
+    # "</" inside the data (a player name, say) must not close the <script> tag
+    data = json.dumps(replay, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    return html.replace("/*__REPLAY__*/null", data)
+
+
+def build(folder: Path) -> Path:
+    html = render(folder)
     OUT.mkdir(parents=True, exist_ok=True)
     out = OUT / f"{folder.parent.name}_{folder.name}.html"
     out.write_text(html, encoding="utf-8")
