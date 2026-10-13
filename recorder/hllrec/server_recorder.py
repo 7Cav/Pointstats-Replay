@@ -1,0 +1,291 @@
+"""Follows one game server through CRCON and records every match.
+
+Every POLL_SECONDS:   read the team view (positions). Identical answers
+                      (served from CRCON's cache) are skipped.
+Every 15 seconds:     read the game state (map, score, time left).
+Match start and end come from CRCON's "MATCH START" / "MATCH ENDED" log lines.
+Every LOG_POLL_SECONDS: read the newest log lines (kills, connects...).
+
+If CRCON gets slow, polling slows down (2 s -> 5 s -> 10 s). After errors it
+waits and tries again; it never hammers CRCON.
+"""
+
+import logging
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+from .config import ServerConfig
+from .crcon import Crcon, CrconError
+from .match_writer import MatchWriter, apply_retention, finalize_interrupted
+
+GAMESTATE_EVERY = 15        # seconds
+SLOW_SECONDS = 1.5          # response slower than this = CRCON under load
+BACKOFF_STEPS = [2, 5, 10]  # seconds between position reads
+ERROR_PAUSE = 30            # seconds to wait after 3 errors in a row
+IDLE_CLOSE = 30 * 60        # close a match after 30 min without any position change
+
+# Log actions we keep. Chat and admin messages are not stored.
+KEEP_ACTIONS = {"KILL", "TEAM KILL", "CONNECTED", "DISCONNECTED", "TEAMSWITCH",
+                "MATCH START", "MATCH ENDED"}
+
+
+def extract_players(view: dict) -> list:
+    """Flatten CRCON's team view into a list of players with positions."""
+    out, seen = [], set()
+    for team in ("allies", "axis"):
+        side = (view or {}).get(team) or {}
+        groups = [(name, sq.get("players") or []) for name, sq in (side.get("squads") or {}).items()]
+        if side.get("commander"):
+            groups.append(("command", [side["commander"]]))
+        for squad, members in groups:
+            for p in members:
+                pid = p.get("player_id")
+                wp = p.get("world_position") or {}
+                if not pid or pid in seen:
+                    continue
+                seen.add(pid)
+                out.append({
+                    "id": pid,
+                    "name": p.get("name", ""),
+                    "clan": p.get("clan_tag", ""),
+                    "team": team,
+                    "squad": p.get("unit_name") or squad,
+                    "role": p.get("role"),
+                    "pos": (float(wp.get("x", 0)), float(wp.get("y", 0)), float(wp.get("z", 0))),
+                })
+    return out
+
+
+class ServerRecorder(threading.Thread):
+    def __init__(self, server: ServerConfig, data_dir: Path, poll_seconds: float,
+                 log_poll_seconds: float, keep_matches: int, stop_event: threading.Event):
+        super().__init__(name=f"rec-{server.key}", daemon=True)
+        self.server = server
+        self.crcon = Crcon(server.url, server.api_key)
+        self.dir = data_dir / server.key
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.poll = poll_seconds
+        self.log_poll = log_poll_seconds
+        self.keep = keep_matches
+        self.stop_event = stop_event
+        self.log = logging.getLogger(server.key)
+
+        self.match = None
+        self.last_view_sig = None
+        self.last_change = time.time()
+        self.seen_logs = deque(maxlen=5000)
+        self.seen_set = set()
+        self.backoff = 0
+        self.errors = 0
+        self.pending_start = None   # timestamp of a MATCH START not yet opened
+        self.pending_events = []    # events received before the match is opened
+        self.ended_map = None       # map that just ended: don't reopen it
+        self.next_state = 0.0
+        self.block_first_map = False  # started between matches: wait for MATCH START
+
+    # ---- helpers ---------------------------------------------------------
+    def _sleep(self, seconds: float) -> bool:
+        """Sleep, but wake up immediately on stop. Returns False if stopping."""
+        return not self.stop_event.wait(max(0.0, seconds))
+
+    def _note_response(self, elapsed: float) -> None:
+        self.errors = 0
+        if elapsed > SLOW_SECONDS and self.backoff < len(BACKOFF_STEPS) - 1:
+            self.backoff += 1
+            self.log.warning("CRCON slow (%.2f s): reading every %d s", elapsed, BACKOFF_STEPS[self.backoff])
+        elif elapsed < SLOW_SECONDS / 2 and self.backoff > 0:
+            self.backoff -= 1
+
+    def _close_match(self, status: str = "complete") -> None:
+        if not self.match:
+            return
+        meta = self.match.close(status)
+        self.log.info("Match saved: %s (%s, %d min, %d players, %.0f KB)",
+                      self.match.dir.name, status, meta["duration_s"] // 60, meta["players"],
+                      (meta.get("bytes_frames", 0) + meta.get("bytes_events", 0)) / 1024)
+        self.match = None
+        for name in apply_retention(self.dir, self.keep):
+            self.log.info("Old match deleted (keeping %d): %s", self.keep, name)
+
+    # ---- match boundaries ----------------------------------------------------
+    # Authoritative signals are CRCON's "MATCH START" / "MATCH ENDED" log lines.
+    # The game state is only used to (a) start recording when the recorder is
+    # launched in the middle of a match and (b) notice a map change if a log
+    # line was missed.
+
+    def _open_match(self, map_info: dict, start_ts: float, why: str) -> None:
+        self.match = MatchWriter(self.dir, self.server.key, self.server.game, map_info, start_ts)
+        self.last_view_sig = None
+        self.last_change = time.time()
+        self.log.info("Recording new match: %s (%s), started %.0f s ago [%s]",
+                      self.match.meta["map_name"], self.match.meta["game_mode"],
+                      time.time() - start_ts, why)
+        for ev in self.pending_events:
+            if ev["ts"] >= start_ts - 5:
+                self.match.add_event(ev)
+        self.pending_events = []
+
+    def check_gamestate(self) -> None:
+        state, elapsed = self.crcon.gamestate()
+        self._note_response(elapsed)
+        cur = state.get("current_map") or {}
+        map_id = cur.get("id")
+        match_time = float(state.get("match_time") or 0)
+        remaining = float(state.get("time_remaining") or 0)
+        played = max(0.0, match_time - remaining)
+        now = time.time()
+
+        if self.match and map_id and map_id != self.match.map_id:
+            self.log.info("Map changed without a MATCH ENDED line: closing the match")
+            self._close_match()
+        if self.block_first_map:
+            self.ended_map, self.block_first_map = map_id, False
+        if self.ended_map and map_id != self.ended_map:
+            self.ended_map = None
+
+        if not self.match and map_id and map_id != self.ended_map:
+            # Accept the MATCH START time if the game state agrees with it
+            # (avoids opening the new match on the old map's end screen)
+            if self.pending_start and (played < 600 or abs(now - self.pending_start - played) < 900):
+                self._open_match(cur, self.pending_start, "MATCH START")
+                self.pending_start = None
+            elif not self.pending_start and 30 < remaining < match_time - 30:
+                self._open_match(cur, now - played, "joined mid-match")
+        if self.match:
+            self.match.set_score(int(state.get("allied_score") or 0), int(state.get("axis_score") or 0))
+
+    # ---- positions -------------------------------------------------------------
+    def read_positions(self) -> None:
+        view, elapsed = self.crcon.team_view()
+        self._note_response(elapsed)
+        players = extract_players(view)
+        sig = tuple(sorted((p["id"], p["pos"]) for p in players))
+        if sig == self.last_view_sig:
+            return  # same answer as last time (CRCON cache): nothing new
+        self.last_view_sig = sig
+        if self.match and players:
+            if self.match.add_frame(time.time(), players):
+                self.last_change = time.time()
+
+    # ---- logs ------------------------------------------------------------------
+    def _new_log_lines(self) -> list:
+        result, elapsed = self.crcon.recent_logs(300)
+        self._note_response(elapsed)
+        lines = (result or {}).get("logs", []) if isinstance(result, dict) else (result or [])
+        new = []
+        for line in lines:
+            key = (line.get("timestamp_ms"), line.get("raw") or line.get("line_without_time"))
+            if key in self.seen_set:
+                continue
+            self.seen_set.add(key)
+            self.seen_logs.append(key)
+            if len(self.seen_set) > self.seen_logs.maxlen:
+                self.seen_set = set(self.seen_logs)
+            new.append(line)
+        new.reverse()  # oldest first
+        return new
+
+    @staticmethod
+    def _to_event(line: dict) -> dict:
+        action = line.get("action") or ""
+        ev = {"ts": (line.get("timestamp_ms") or 0) / 1000, "a": action}
+        for src, dst in (("player_id_1", "p1"), ("player_name_1", "n1"),
+                         ("player_id_2", "p2"), ("player_name_2", "n2"), ("weapon", "w")):
+            if line.get(src):
+                ev[dst] = line[src]
+        if action.startswith("MATCH"):
+            ev["m"] = line.get("message")
+        return ev
+
+    def prime_logs(self) -> None:
+        """At startup: read recent history once to know where we are in the match."""
+        lines = self._new_log_lines()
+        last_start = last_end = None
+        for line in lines:
+            if line.get("action") == "MATCH START":
+                last_start = (line.get("timestamp_ms") or 0) / 1000
+            elif line.get("action") == "MATCH ENDED":
+                last_end = (line.get("timestamp_ms") or 0) / 1000
+        if last_start and (not last_end or last_start > last_end):
+            self.pending_start = last_start
+            self.pending_events = [self._to_event(l) for l in lines
+                                   if (l.get("action") in KEEP_ACTIONS
+                                       and (l.get("timestamp_ms") or 0) / 1000 >= last_start - 5)]
+            self.log.info("Current match started %.0f s ago (from logs)", time.time() - last_start)
+        elif last_end:
+            self.block_first_map = True
+            self.log.info("Between matches (last MATCH ENDED %.0f s ago)", time.time() - last_end)
+
+    def read_logs(self) -> None:
+        for line in self._new_log_lines():
+            action = line.get("action") or ""
+            if action not in KEEP_ACTIONS:
+                continue
+            ev = self._to_event(line)
+            if action == "MATCH START":
+                if self.match:
+                    self._close_match()
+                self.pending_start = ev["ts"]
+                self.pending_events = [ev]
+                self.ended_map = None
+                self.next_state = 0  # check the game state right away
+                continue
+            if self.match:
+                if ev["ts"] >= self.match.start_ts - 5:
+                    self.match.add_event(ev)
+                if action == "MATCH ENDED":
+                    self.ended_map = self.match.map_id
+                    self._close_match()
+            else:
+                self.pending_events.append(ev)
+                del self.pending_events[:-1000]
+
+    # ---- main loop ---------------------------------------------------------
+    def run(self) -> None:
+        for name in finalize_interrupted(self.dir):
+            self.log.info("Recovered an interrupted match: %s", name)
+        self.log.info("Following %s", self.server.url)
+        next_logs = 0.0
+        while not self.stop_event.is_set():
+            try:
+                self.prime_logs()
+                break
+            except CrconError as e:
+                self.log.warning("Cannot read logs yet: %s", e)
+                if not self._sleep(ERROR_PAUSE):
+                    return
+
+        while not self.stop_event.is_set():
+            started = time.time()
+            try:
+                if started >= next_logs:
+                    self.read_logs()
+                    next_logs = started + self.log_poll
+                if started >= self.next_state:
+                    self.check_gamestate()
+                    self.next_state = started + GAMESTATE_EVERY
+                self.read_positions()
+                if self.match and started - self.last_change > IDLE_CLOSE:
+                    self.log.info("No activity for 30 min: closing the match")
+                    self._close_match()
+            except CrconError as e:
+                self.errors += 1
+                self.log.warning("CRCON error %d: %s", self.errors, e)
+                if self.errors >= 3:
+                    self.log.warning("3 errors in a row: pausing %d s", ERROR_PAUSE)
+                    if not self._sleep(ERROR_PAUSE):
+                        break
+                    self.errors = 0
+                    continue
+            except Exception:  # noqa: BLE001 - keep the service alive, log the bug
+                self.log.exception("Unexpected error")
+            interval = max(self.poll, BACKOFF_STEPS[self.backoff])
+            if not self._sleep(interval - (time.time() - started)):
+                break
+
+        # Stopping: keep what we have, mark it as interrupted
+        if self.match:
+            self._close_match("interrupted")
+        self.log.info("Stopped")

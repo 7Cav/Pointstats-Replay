@@ -1,0 +1,8 @@
+services:
+  recorder:
+    build: .
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 60s

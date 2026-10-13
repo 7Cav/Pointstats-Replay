@@ -1,0 +1,191 @@
+"""Writes one match to disk in a compact, append-only format.
+
+While a match is being recorded, its folder contains:
+  meta.json       match info (map, mode, start/end, score...), rewritten now and then
+  players.json    index -> player id, name, clan tag
+  frames.jsonl    one line per position update (only players whose position changed)
+  events.jsonl    one line per game event (kills, connects, team switches...)
+
+When the match ends, frames.jsonl and events.jsonl are compressed (.xz)
+and meta.json gets status "complete" (or "interrupted" after a crash).
+
+Frame line format:
+  {"t": 12.3, "p": [[idx, x, y, z], [idx], ...], "u": [[idx, team, squad, role], ...]}
+  - t: seconds since match start
+  - p: positions in decimetres; [idx] alone = no position (dead, deploying)
+  - u: only when a player's team, squad or role changed
+"""
+
+import json
+import lzma
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+def _write_json(path: Path, data) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _compress(path: Path) -> int:
+    """Compress path into path.xz, delete the original, return the new size."""
+    if not path.exists():
+        return 0
+    target = path.with_name(path.name + ".xz")
+    with path.open("rb") as src, lzma.open(target, "wb", preset=6) as dst:
+        shutil.copyfileobj(src, dst)
+    path.unlink()
+    return target.stat().st_size
+
+
+class MatchWriter:
+    def __init__(self, server_dir: Path, server_key: str, game: str, map_info: dict, start_ts: float):
+        self.start_ts = start_ts
+        stamp = datetime.fromtimestamp(start_ts, timezone.utc).strftime("%Y%m%d_%H%M%S")
+        self.map_id = map_info.get("id") or "unknown"
+        self.dir = server_dir / f"{stamp}_{self.map_id}"
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+        self.meta = {
+            "format": 1,
+            "server": server_key,
+            "game": game,
+            "map_id": self.map_id,
+            "map_name": (map_info.get("map") or {}).get("pretty_name") or self.map_id,
+            "game_mode": map_info.get("game_mode"),
+            "start_utc": datetime.fromtimestamp(start_ts, timezone.utc).isoformat(),
+            "end_utc": None,
+            "duration_s": 0,
+            "status": "recording",
+            "score": None,
+            "frames": 0,
+            "events": 0,
+            "players": 0,
+        }
+        self.players = []            # index -> {"id", "name", "clan"}
+        self.index = {}              # player id -> index
+        self.last_pos = {}           # index -> (x, y, z) or None
+        self.last_unit = {}          # index -> (team, squad, role)
+        self.frames_f = (self.dir / "frames.jsonl").open("a", encoding="utf-8")
+        self.events_f = (self.dir / "events.jsonl").open("a", encoding="utf-8")
+        self._players_dirty = False
+        self._last_meta_write = 0.0
+        self.save_meta()
+
+    # ---- players -------------------------------------------------------
+    def _idx(self, pid: str, name: str, clan: str) -> int:
+        i = self.index.get(pid)
+        if i is None:
+            i = len(self.players)
+            self.index[pid] = i
+            self.players.append({"id": pid, "name": name, "clan": clan or ""})
+            self._players_dirty = True
+        elif self.players[i]["name"] != name:
+            self.players[i]["name"] = name
+            self._players_dirty = True
+        return i
+
+    # ---- writing -------------------------------------------------------
+    def add_frame(self, now: float, players: list) -> bool:
+        """players: list of dicts with id, name, clan, team, squad, role, pos (x, y, z in cm).
+        Writes only what changed. Returns True if a line was written."""
+        t = round(now - self.start_ts, 1)
+        pos_changes, unit_changes = [], []
+        for p in players:
+            i = self._idx(p["id"], p["name"], p.get("clan", ""))
+            x, y, z = p["pos"]
+            pos = None if (x, y, z) == (0, 0, 0) else (round(x / 10), round(y / 10), round(z / 10))
+            if self.last_pos.get(i, "never") != pos:
+                self.last_pos[i] = pos
+                pos_changes.append([i, *pos] if pos else [i])
+            unit = (p.get("team"), p.get("squad"), p.get("role"))
+            if self.last_unit.get(i) != unit:
+                self.last_unit[i] = unit
+                unit_changes.append([i, *unit])
+        if not pos_changes and not unit_changes:
+            return False
+        line = {"t": t, "p": pos_changes}
+        if unit_changes:
+            line["u"] = unit_changes
+        self.frames_f.write(json.dumps(line, separators=(",", ":"), ensure_ascii=False) + "\n")
+        self.meta["frames"] += 1
+        self.meta["duration_s"] = max(self.meta["duration_s"], int(t))
+        self._maybe_flush(now)
+        return True
+
+    def add_event(self, ev: dict) -> None:
+        ev = dict(ev)
+        ev["t"] = round(ev.pop("ts") - self.start_ts, 1)
+        self.events_f.write(json.dumps(ev, separators=(",", ":"), ensure_ascii=False) + "\n")
+        self.meta["events"] += 1
+
+    def set_score(self, allied: int, axis: int) -> None:
+        self.meta["score"] = {"allies": allied, "axis": axis}
+
+    def _maybe_flush(self, now: float) -> None:
+        if now - self._last_meta_write > 30:
+            self.flush()
+            self._last_meta_write = now
+
+    def flush(self) -> None:
+        self.frames_f.flush()
+        self.events_f.flush()
+        if self._players_dirty:
+            _write_json(self.dir / "players.json", self.players)
+            self._players_dirty = False
+        self.meta["players"] = len(self.players)
+        self.save_meta()
+
+    def save_meta(self) -> None:
+        _write_json(self.dir / "meta.json", self.meta)
+
+    def close(self, status: str = "complete") -> dict:
+        self.flush()
+        self.frames_f.close()
+        self.events_f.close()
+        self.meta["end_utc"] = datetime.now(timezone.utc).isoformat()
+        self.meta["status"] = status
+        self.meta["bytes_frames"] = _compress(self.dir / "frames.jsonl")
+        self.meta["bytes_events"] = _compress(self.dir / "events.jsonl")
+        self.save_meta()
+        return self.meta
+
+
+def finalize_interrupted(server_dir: Path) -> list:
+    """After a crash or restart: compress any match left in "recording" state."""
+    fixed = []
+    for meta_path in server_dir.glob("*/meta.json"):
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if meta.get("status") == "recording":
+            d = meta_path.parent
+            meta["status"] = "interrupted"
+            meta["end_utc"] = meta.get("end_utc") or datetime.fromtimestamp(
+                meta_path.stat().st_mtime, timezone.utc).isoformat()
+            meta["bytes_frames"] = _compress(d / "frames.jsonl")
+            meta["bytes_events"] = _compress(d / "events.jsonl")
+            _write_json(meta_path, meta)
+            fixed.append(d.name)
+    return fixed
+
+
+def apply_retention(server_dir: Path, keep: int) -> list:
+    """Delete the oldest finished matches beyond `keep`. Returns deleted folder names."""
+    done = []
+    for d in sorted(p for p in server_dir.iterdir() if p.is_dir()):
+        try:
+            status = json.loads((d / "meta.json").read_text(encoding="utf-8")).get("status")
+        except (OSError, ValueError):
+            continue
+        if status != "recording":
+            done.append(d)
+    deleted = []
+    for d in done[:-keep] if keep > 0 else []:
+        shutil.rmtree(d, ignore_errors=True)
+        deleted.append(d.name)
+    return deleted
+

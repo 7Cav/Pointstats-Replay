@@ -2,7 +2,7 @@
 
 Records Hell Let Loose (Vietnam and WWII) matches from CRCON and replays them on a 2D map, to review positioning after EXFOR, SP, operations and FTX.
 
-**Status:** proof of concept, not running yet.
+**Status:** proof of concept. The recorder works; the map viewer is next.
 
 ## How it works
 - Reads player positions (every 2 s) and game logs from **CRCON**, using a read-only account. It never opens its own RCON connection to the game servers.
@@ -20,3 +20,25 @@ Records Hell Let Loose (Vietnam and WWII) matches from CRCON and replays them on
 
 ## Configuration
 Copy `.env.example` to `.env` and fill it in. **`.env` holds secrets and is never committed.**
+
+## Running the recorder
+
+On Windows (for testing), from the project folder:
+```
+python recorder/record.py
+```
+Ctrl+C stops it; the current match is kept.
+
+On the Linux VM (24/7), from the project folder:
+```
+sudo docker compose up -d --build
+sudo docker compose logs -f recorder
+```
+
+Check what was recorded:
+```
+python recorder/tools/inspect_match.py
+```
+
+Each match is saved in `data/matches/<server>/<date>_<map>/`:
+`meta.json` (map, mode, times, score), `players.json`, `frames.jsonl.xz` (positions), `events.jsonl.xz` (kills, connects, team switches).
