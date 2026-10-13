@@ -1,0 +1,142 @@
+"""Build a stand-alone replay page (one .html file) for a recorded match.
+
+Usage, from the project folder:
+  python recorder/tools/build_replay.py                  (latest match)
+  python recorder/tools/build_replay.py <match folder>
+
+The page is written to data/replays/<match>.html. Open it in any browser.
+It contains the map image and the match data; no server needed.
+Player IDs are left out: only names and clan tags are included.
+"""
+
+import base64
+import json
+import lzma
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mapdata import load_configs, map_payload  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+MATCHES = ROOT / "data" / "matches"
+MAPS = ROOT / "maps"
+TEMPLATE = ROOT / "web" / "viewer.html"
+OUT = ROOT / "data" / "replays"
+
+
+def read_lines(folder: Path, name: str) -> list:
+    for path, opener in ((folder / (name + ".xz"), lzma.open), (folder / name, open)):
+        if path.exists():
+            with opener(path, "rt", encoding="utf-8") as f:
+                return [json.loads(line) for line in f if line.strip()]
+    return []
+
+
+def detect_active(sectors: list, frames: list, measured: bool) -> list:
+    """Guess the active strongpoint of each sector from where players spent time.
+    The active point gathers both teams for long periods; the others are mostly empty.
+    Returns, per sector, {"i": index or None, "conf": 0..1}."""
+    pts = [(si, j, p["x"], p["y"], (p["r"] if measured else p["r"] * 1.3) ** 2)
+           for si, s in enumerate(sectors) for j, p in enumerate(s["strongpoints"])]
+    score = {(si, j): 0.0 for si, j, *_ in pts}
+    pos, prev_t = {}, None
+    for f in frames:
+        t = f["t"]
+        if prev_t is not None and pos:
+            dt = min(t - prev_t, 10.0)
+            for x, y in pos.values():
+                for si, j, px, py, r2 in pts:
+                    if (x - px) ** 2 + (y - py) ** 2 <= r2:
+                        score[(si, j)] += dt
+        for p in f["p"]:
+            if len(p) == 4:
+                pos[p[0]] = (p[1] * 10, p[2] * 10)
+            else:
+                pos.pop(p[0], None)
+        prev_t = t
+    out = []
+    for si, s in enumerate(sectors):
+        # density: player-seconds per square metre, so big circles are not favoured
+        dens = [score[(si, j)] / (math.pi * (p["r"] / 100) ** 2) for j, p in enumerate(s["strongpoints"])]
+        total = sum(dens)
+        best = max(range(len(dens)), key=dens.__getitem__) if dens else None
+        if best is None or score[(si, best)] < 120:      # under 2 player-minutes: no idea
+            out.append({"i": None, "conf": 0})
+        else:
+            out.append({"i": best, "conf": round(dens[best] / total, 2)})
+    return out
+
+
+def water_mask(map_id: str, cfg: dict) -> dict | None:
+    """Small black/white image of the water (maps/water/<map>.png), used to tell
+    boats from trucks. Made once from the top-down image, where water is blue."""
+    path = MAPS / "water" / f"{map_id}.png"
+    if not path.exists():
+        return None
+    return {"image": "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode(),
+            "world": cfg.get("water_world") or {"x0": -cfg["extent"], "x1": cfg["extent"],
+                                                "ytop": cfg["extent"], "ybot": -cfg["extent"]}}
+
+
+def build(folder: Path) -> Path:
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    players = json.loads((folder / "players.json").read_text(encoding="utf-8"))
+    frames = read_lines(folder, "frames.jsonl")
+    events = read_lines(folder, "events.jsonl")
+
+    # Replace player IDs in events by player indexes (IDs never leave the server)
+    index = {p["id"]: i for i, p in enumerate(players)}
+    slim_events = []
+    for e in events:
+        se = {"t": e["t"], "a": e["a"]}
+        for k_id, k_name, k_out in (("p1", "n1", "k"), ("p2", "n2", "v")):
+            if e.get(k_id) in index:
+                se[k_out] = index[e[k_id]]
+            elif e.get(k_name):
+                se[k_out + "n"] = e[k_name]
+        if e.get("w"):
+            se["w"] = e["w"]
+        if e.get("m"):
+            se["m"] = e["m"]
+        if e["a"] == "SCORE":
+            se["us"], se["nva"] = e.get("us"), e.get("nva")
+        slim_events.append(se)
+
+    maps_cfg, sp = load_configs()
+    tac = map_payload(meta["map_id"], maps_cfg, sp)
+    if not tac:
+        sys.exit(f"No map configured for '{meta['map_id']}' in maps/maps.json")
+    base_cfg = maps_cfg[tac["id"]]
+    measured = "measured" in sp.get(tac["id"], {}).get("positions_status", "")
+    tac["active"] = detect_active(tac["sectors"], frames, measured)
+    tac["water"] = water_mask(tac["id"], base_cfg)
+
+    replay = {
+        "meta": {k: meta.get(k) for k in ("server", "game", "map_id", "map_name", "game_mode",
+                                           "start_utc", "end_utc", "duration_s", "score", "status")},
+        "map": tac,
+        "players": [{"name": p["name"], "clan": p.get("clan", "")} for p in players],
+        "frames": frames,
+        "events": slim_events,
+    }
+    html = TEMPLATE.read_text(encoding="utf-8")
+    html = html.replace("/*__REPLAY__*/null", json.dumps(replay, separators=(",", ":"), ensure_ascii=False))
+    OUT.mkdir(parents=True, exist_ok=True)
+    out = OUT / f"{folder.parent.name}_{folder.name}.html"
+    out.write_text(html, encoding="utf-8")
+    return out
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        folder = Path(sys.argv[1])
+        folder = folder if folder.is_absolute() else ROOT / folder
+    else:
+        metas = sorted(MATCHES.glob("*/*/meta.json"), key=lambda p: p.parent.name)
+        if not metas:
+            sys.exit("No recorded match found.")
+        folder = metas[-1].parent
+    out = build(folder)
+    print(f"Replay page written: {out}  ({out.stat().st_size / 1e6:.1f} MB)")

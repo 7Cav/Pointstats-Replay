@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HLL Match Replay</title>
+<style>
+  :root {
+    --bg: #0f1210; --panel: #171b18; --panel-2: #1e2420; --line: #2c342e;
+    --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c;
+    --us: #4c9aff; --nva: #ff5a4f; --tk: #ffb020; --accent: #d9b44a; --neutral: #c9c3b0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: .02em; }
+  header .sub { color: var(--muted); }
+  .score { margin-left: auto; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .score .us { color: var(--us); } .score .nva { color: var(--nva); }
+  main { display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+  #stage { position: relative; min-width: 0; min-height: 0; background: #0b0d0c; }
+  canvas#map { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas#map.dragging { cursor: grabbing; }
+  #tip { position: absolute; pointer-events: none; background: rgba(15,18,16,.95); border: 1px solid var(--line);
+    padding: 6px 8px; border-radius: 6px; display: none; white-space: nowrap; font-size: 12px; }
+  #notice { position: absolute; left: 12px; top: 12px; background: rgba(23,27,24,.92); border: 1px solid var(--line);
+    padding: 6px 10px; border-radius: 6px; color: var(--muted); font-size: 12px; display: none; max-width: 70%; }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(23,27,24,.92); border: 1px solid var(--line);
+    padding: 8px 10px; border-radius: 6px; font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
+  #legend b { color: var(--text); font-weight: 600; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 6px; }
+  aside > h2:first-child { margin-top: 0; }
+  .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+  .toggles label { display: flex; gap: 6px; align-items: center; cursor: pointer; color: var(--muted); }
+  .team { margin-top: 10px; }
+  .team-head { display: flex; justify-content: space-between; font-weight: 600; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .squad { margin: 6px 0 2px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .member { display: flex; justify-content: space-between; gap: 8px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+  .member:hover { background: var(--panel-2); }
+  .member.dead { color: var(--faint); }
+  .member.sel { background: #2b3a2f; }
+  .member .role { color: var(--faint); font-size: 11px; }
+  footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 16px; display: grid; gap: 8px; }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 10px; font: inherit; cursor: pointer; min-width: 40px; }
+  button:hover { border-color: #46524a; }
+  button.on { background: var(--accent); color: #111; border-color: var(--accent); font-weight: 600; }
+  #play { min-width: 76px; font-weight: 600; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 120px; }
+  .speeds { display: flex; gap: 4px; margin-left: auto; }
+  .timeline { position: relative; height: 34px; }
+  .timeline canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .timeline input { position: absolute; inset: 0; width: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .sp-row { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin: 3px 0; }
+  .sp-row .sec { color: var(--muted); font-size: 11px; }
+  .sp-row select { width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 4px; font: inherit; }
+  .sp-note { color: var(--faint); font-size: 11px; margin-top: 4px; }
+  #empty { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 24px; text-align: center; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 220px; } aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">HLL Match Replay</h1>
+  <span class="sub" id="subtitle"></span>
+  <div class="score"><span class="us">US <span id="sc-us">–</span></span><span class="sub">·</span><span class="nva"><span id="sc-nva">–</span> NVA</span></div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="map"></canvas>
+    <div id="tip"></div>
+    <div id="notice"></div>
+    <div id="legend">
+      <div><b>●</b> soldier &nbsp; <b>◎</b> squad leader &nbsp; <b>★</b> commander</div>
+      <div><b>▬</b> tank &nbsp; <b>✚</b> helicopter &nbsp; <b>▭</b> vehicle &nbsp; <b>◗</b> boat <span>(est.)</span></div>
+      <div><b>◆</b> spawn point: G garrison/tunnel, OP outpost <span>(est.)</span></div>
+      <div>Scroll to zoom · drag to move · click a soldier to follow</div>
+    </div>
+  </div>
+  <aside>
+    <h2>Show</h2>
+    <div class="toggles">
+      <label><input type="checkbox" id="t-us" checked> US</label>
+      <label><input type="checkbox" id="t-nva" checked> NVA</label>
+      <label><input type="checkbox" id="t-names"> Names</label>
+      <label><input type="checkbox" id="t-trails" checked> Trails</label>
+      <label><input type="checkbox" id="t-kills" checked> Kills</label>
+      <label><input type="checkbox" id="t-spawns" checked> Spawns</label>
+      <label><input type="checkbox" id="t-vehicles" checked> Vehicles</label>
+      <label><input type="checkbox" id="t-points" checked> Strongpoints</label>
+      <label><input type="checkbox" id="t-sectors" checked> Sector colours</label>
+    </div>
+    <div id="sp"></div>
+    <div id="teams"></div>
+  </aside>
+</main>
+<footer>
+  <div class="controls">
+    <button id="back" title="Back 30 s (←)">−30s</button>
+    <button id="play" title="Play / pause (space)">▶ Play</button>
+    <button id="fwd" title="Forward 30 s (→)">+30s</button>
+    <span class="time" id="time">00:00</span>
+    <span class="sub" id="alive"></span>
+    <div class="speeds" id="speeds"></div>
+  </div>
+  <div class="timeline"><canvas id="hist"></canvas><input type="range" id="scrub" min="0" max="1000" step="0.1" value="0"></div>
+</footer>
+
+<script>
+const REPLAY = /*__REPLAY__*/null;
+
+const $ = id => document.getElementById(id);
+const TEAM_COLOR = { allies: getCss('--us'), axis: getCss('--nva') };
+function getCss(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+const ROLE_SHORT = {
+  armycommander: 'CMD', squadleader: 'SL', rifleman: 'RFL', medic: 'MED', engineer: 'ENG', grenadier: 'GRN',
+  specialist: 'SPC', heavymachinegunner: 'MG', sniper: 'SNP', spotter: 'SPT', tankcommander: 'TC', crewman: 'CRW',
+  helicopterpilot: 'PIL', helicopterlogisticsofficer: 'LOG', mortarobserver: 'MOB', mortarsupport: 'MSP', mortargunner: 'MGN',
+};
+const HELI_ROLES = new Set(['helicopterpilot', 'helicopterlogisticsofficer']);
+const TANK_ROLES = new Set(['tankcommander', 'crewman']);
+const fmt = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(ss).padStart(2, '0'); };
+
+if (!REPLAY) {
+  document.querySelector('main').innerHTML = '<div id="empty">No replay data in this page.<br>Build one with: python recorder/tools/build_replay.py</div>';
+  throw new Error('no replay');
+}
+
+// ---------- decode the match ----------
+const R = REPLAY, P = R.players, N = P.length;
+const MAPD = R.map, WORLD = MAPD.world, E = 100000;   // E: half the playable map (2 km)
+const tracks = P.map(() => []);   // [t, x, y, z] or [t, NaN...] (no position)
+const units = P.map(() => []);    // [t, team, squad, role]
+for (const f of R.frames) {
+  for (const p of f.p) tracks[p[0]].push(p.length === 4 ? [f.t, p[1] * 10, p[2] * 10, p[3] * 10] : [f.t, NaN, NaN, NaN]);
+  for (const u of (f.u || [])) units[u[0]].push([f.t, u[1], u[2], u[3]]);
+}
+for (const e of R.events) if (e.a === 'DISCONNECTED' && e.k != null) tracks[e.k].push([e.t, NaN, NaN, NaN]);
+tracks.forEach(tr => tr.sort((a, b) => a[0] - b[0]));
+const T0 = R.frames.length ? R.frames[0].t : 0;
+const T1 = Math.max(R.frames.length ? R.frames[R.frames.length - 1].t : 0, T0 + 1);
+
+function bisect(arr, t) { let lo = 0, hi = arr.length - 1, k = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m][0] <= t) { k = m; lo = m + 1; } else hi = m - 1; } return k; }
+
+function sample(i, t) {
+  const tr = tracks[i], k = bisect(tr, t);
+  if (k < 0 || isNaN(tr[k][1])) return null;
+  const a = tr[k], b = tr[k + 1];
+  let x = a[1], y = a[2], z = a[3], speed = 0;
+  if (b && !isNaN(b[1])) {
+    const start = Math.max(a[0], b[0] - 4.5);   // move only during the last few seconds before the next update
+    if (t > start) { const f = (t - start) / (b[0] - start); x += (b[1] - a[1]) * f; y += (b[2] - a[2]) * f; z += (b[3] - a[3]) * f; }
+    speed = Math.hypot(b[1] - a[1], b[2] - a[2]) / 100 / Math.max(1, Math.min(b[0] - a[0], 4.5));
+  } else if (k > 0 && !isNaN(tr[k - 1][1]) && t - a[0] < 5) {
+    const c = tr[k - 1]; speed = Math.hypot(a[1] - c[1], a[2] - c[2]) / 100 / Math.max(1, Math.min(a[0] - c[0], 4.5));
+  }
+  return { x, y, z, speed };
+}
+function unitAt(i, t) { const u = units[i], k = bisect(u, t); return k < 0 ? (u[0] || null) : u[k]; }
+
+// Spawns: a player appears after having no position
+const spawns = [];
+tracks.forEach((tr, i) => {
+  for (let k = 0; k < tr.length; k++) {
+    if (isNaN(tr[k][1])) continue;
+    const prevDead = k > 0 && isNaN(tr[k - 1][1]);
+    const firstLate = k === 0 && tr[k][0] > T0 + 10;
+    if (prevDead || firstLate) { const u = unitAt(i, tr[k][0]); if (u) spawns.push({ t: tr[k][0], i, team: u[1], squad: u[2], x: tr[k][1], y: tr[k][2] }); }
+  }
+});
+spawns.sort((a, b) => a.t - b.t);
+const kills = R.events.filter(e => (e.a === 'KILL' || e.a === 'TEAM KILL') && e.k != null && e.v != null);
+
+// ---------- map image ----------
+const img = new Image(); let IW = 1, IH = 1;
+const toImg = (x, y) => [(x - WORLD.x0) / (WORLD.x1 - WORLD.x0) * IW, (WORLD.ytop - y) / (WORLD.ytop - WORLD.ybot) * IH];
+// Water: a small black/white mask (white = water), used to tell boats from trucks
+let water = null;
+if (MAPD.water) { const wi = new Image(); wi.onload = () => { const oc = document.createElement('canvas'); oc.width = wi.naturalWidth; oc.height = wi.naturalHeight;
+  const c = oc.getContext('2d', { willReadFrequently: true }); c.drawImage(wi, 0, 0); water = { c, w: oc.width, h: oc.height, world: MAPD.water.world }; }; wi.src = MAPD.water.image; }
+function isWater(x, y) {
+  if (!water) return false; const w = water.world;
+  const ix = (x - w.x0) / (w.x1 - w.x0) * water.w, iy = (w.ytop - y) / (w.ytop - w.ybot) * water.h;
+  if (ix < 0 || iy < 0 || ix >= water.w || iy >= water.h) return false;
+  return water.c.getImageData(ix | 0, iy | 0, 1, 1).data[0] > 127;
+}
+
+// ---------- sectors and strongpoints ----------
+const SECTORS = MAPD.sectors || [];
+const ORDER = (() => {   // sector indexes from the US side to the NVA side
+  const c = SECTORS.map((s, i) => ({ i, x: (s.area[0][0] + s.area[1][0]) / 2, y: (s.area[0][1] + s.area[1][1]) / 2 }));
+  const key = { 'left to right': p => p.x, 'right to left': p => -p.x, 'bottom to top': p => p.y, 'top to bottom': p => -p.y }[MAPD.us_side] || (p => p.x);
+  return c.sort((a, b) => key(a) - key(b)).map(p => p.i);
+})();
+const AUTO = (MAPD.active || []).map(a => a.i);
+const active = SECTORS.map((s, i) => AUTO[i] ?? null);
+const SCORES = R.events.filter(e => e.a === 'SCORE' && e.us != null).sort((a, b) => a.t - b.t);
+function scoreAt(t) {
+  if (!SCORES.length) return null; let sc = SCORES[0];
+  for (const e of SCORES) { if (e.t > t) break; sc = e; } return sc;
+}
+function ownersAt(t) {   // 'U' US, 'A' NVA, 'N' neutral, per sector
+  const sc = scoreAt(t), n = SECTORS.length, own = SECTORS.map(() => 'N'); if (!sc) return null;
+  const us = Math.min(n, sc.us), nva = Math.min(n - us, sc.nva);
+  ORDER.forEach((si, k) => own[si] = k < us ? 'U' : (k >= n - nva ? 'A' : 'N')); return own;
+}
+function sectorState(si, own) {   // bolt = open to both, shield = can be lost, lock = locked
+  const o = own[si]; if (o === 'N') return 'bolt';
+  const k = ORDER.indexOf(si), nb = [ORDER[k - 1], ORDER[k + 1]].filter(v => v !== undefined).map(v => own[v]);
+  return nb.some(n => n !== o) ? 'shield' : 'lock';
+}
+const ICON = {
+  lock: new Path2D('M2.6 4.6V3.3a2.4 2.4 0 0 1 4.8 0v1.3h.8v5H1.8v-5zm1.3 0h2.2V3.3a1.1 1.1 0 0 0-2.2 0z'),
+  bolt: new Path2D('M6 0 1.8 5.6h2.7L3.6 10l4.6-6H5.4z'),
+  shield: new Path2D('M5 0 9 1.6v3c0 2.6-1.7 4.5-4 5.4C2.7 9.1 1 7.2 1 4.6v-3z'),
+};
+
+// ---------- view ----------
+const cv = $('map'), ctx = cv.getContext('2d');
+let view = { s: 1, ox: 0, oy: 0 }, DPR = 1, t = T0, playing = false, speed = 4, follow = null, hover = null;
+const opts = {};
+['us', 'nva', 'names', 'trails', 'kills', 'spawns', 'vehicles', 'points', 'sectors'].forEach(k => { const el = $('t-' + k); opts[k] = el.checked; el.onchange = () => { opts[k] = el.checked; draw(); }; });
+
+function resize() {
+  DPR = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect();
+  cv.width = r.width * DPR; cv.height = r.height * DPR; draw();
+  const h = $('hist'), hr = h.getBoundingClientRect(); h.width = hr.width * DPR; h.height = hr.height * DPR; drawHist();
+}
+// Initial view: frame the area where players actually were, not the whole image
+let BOUNDS = null;
+function computeBounds() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const tr of tracks) for (const p of tr) { if (isNaN(p[1])) continue; const [ix, iy] = toImg(p[1], p[2]);
+    x0 = Math.min(x0, ix); y0 = Math.min(y0, iy); x1 = Math.max(x1, ix); y1 = Math.max(y1, iy); }
+  if (!isFinite(x0)) return { x0: 0, y0: 0, x1: IW, y1: IH };
+  const px = (x1 - x0) * 0.06 + 20, py = (y1 - y0) * 0.06 + 20;
+  return { x0: Math.max(0, x0 - px), y0: Math.max(0, y0 - py), x1: Math.min(IW, x1 + px), y1: Math.min(IH, y1 + py) };
+}
+function fit() {
+  const r = cv.getBoundingClientRect(), b = BOUNDS || { x0: 0, y0: 0, x1: IW, y1: IH };
+  const s = Math.min(r.width / (b.x1 - b.x0), r.height / (b.y1 - b.y0));
+  view = { s, ox: (r.width - (b.x1 - b.x0) * s) / 2 - b.x0 * s, oy: (r.height - (b.y1 - b.y0) * s) / 2 - b.y0 * s };
+}
+const scr = (x, y) => { const [ix, iy] = toImg(x, y); return [ix * view.s + view.ox, iy * view.s + view.oy]; };
+
+// ---------- entities at time t ----------
+function entities(t) {
+  const people = [];
+  for (let i = 0; i < N; i++) {
+    const s = sample(i, t); if (!s) continue;
+    const u = unitAt(i, t); if (!u) continue;
+    const team = u[1]; if ((team === 'allies' && !opts.us) || (team === 'axis' && !opts.nva) || !team) continue;
+    people.push({ i, team, squad: u[2], role: u[3], ...s });
+  }
+  // Players sharing one position = same vehicle
+  const groups = new Map();
+  for (const p of people) { const key = p.team + ':' + Math.round(p.x / 60) + ':' + Math.round(p.y / 60); (groups.get(key) || groups.set(key, []).get(key)).push(p); }
+  const vehicles = [], soldiers = [];
+  for (const g of groups.values()) {
+    const roles = new Set(g.map(p => p.role)), sp = Math.max(...g.map(p => p.speed));
+    let kind = null;
+    if ([...roles].some(r => HELI_ROLES.has(r)) && (g.length > 1 || sp > 12)) kind = 'heli';
+    else if ([...roles].some(r => TANK_ROLES.has(r)) && (g.length > 1 || sp > 7)) kind = 'tank';
+    else if (g.length > 1 && sp > 4) kind = isWater(g[0].x, g[0].y) ? 'boat' : 'vehicle';
+    if (kind && opts.vehicles) vehicles.push({ kind, team: g[0].team, x: g[0].x, y: g[0].y, z: g[0].z, crew: g, speed: sp });
+    else soldiers.push(...g);
+  }
+  return { people, soldiers, vehicles };
+}
+
+function spawnPoints(t) {
+  const out = [];
+  for (const s of spawns) {
+    if (s.t > t) break; if (s.t < t - 180) continue;
+    if ((s.team === 'allies' && !opts.us) || (s.team === 'axis' && !opts.nva)) continue;
+    let c = out.find(c => c.team === s.team && Math.hypot(c.x - s.x, c.y - s.y) < 2500);
+    if (!c) out.push(c = { team: s.team, x: s.x, y: s.y, n: 0, squads: new Set(), last: s.t });
+    c.n++; c.squads.add(s.squad); c.last = Math.max(c.last, s.t);
+  }
+  for (const c of out) c.kind = (MAPD.us_side.includes('top') ? Math.abs(c.y) : Math.abs(c.x)) > 0.9 * E ? 'HQ' : (c.squads.size >= 2 ? 'G' : 'OP');
+  return out.filter(c => c.n >= 2 || c.kind === 'HQ');
+}
+
+// ---------- drawing ----------
+function draw() {
+  const W = cv.width / DPR, H = cv.height / DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (!img.complete || !IW) return;
+  if (follow != null) { const s = sample(follow, t); if (s) { const [ix, iy] = toImg(s.x, s.y); view.ox = W / 2 - ix * view.s; view.oy = H / 2 - iy * view.s; } }
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, view.ox, view.oy, IW * view.s, IH * view.s);
+  if (!MAPD.grid_baked) drawGrid();
+  const own = ownersAt(t);
+  if (opts.sectors && own) drawSectors(own);
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(0, 0, W, H);
+  if (opts.points) drawStrongpoints(own);
+  if (own) { $('sc-us').textContent = own.filter(o => o === 'U').length; $('sc-nva').textContent = own.filter(o => o === 'A').length; }
+
+  const { people, soldiers, vehicles } = entities(t);
+  const zoom = Math.max(0.7, Math.min(2.2, view.s * IW / 1400));
+
+  if (opts.spawns) for (const c of spawnPoints(t)) {
+    const [x, y] = scr(c.x, c.y), a = 0.35 + 0.65 * Math.max(0, 1 - (t - c.last) / 180), r = 7 * zoom;
+    ctx.globalAlpha = a; ctx.fillStyle = TEAM_COLOR[c.team]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${9 * zoom}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(c.kind, x, y + 0.5); ctx.globalAlpha = 1;
+  }
+
+  if (opts.trails) {
+    ctx.lineWidth = 1.2;
+    for (const p of people) {
+      ctx.strokeStyle = TEAM_COLOR[p.team] + '66'; ctx.beginPath(); let started = false;
+      for (let dt = 30; dt >= 0; dt -= 2) { const s = sample(p.i, t - dt); if (!s) { started = false; continue; }
+        const [x, y] = scr(s.x, s.y); started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true; }
+      ctx.stroke();
+    }
+  }
+
+  if (opts.kills) for (const k of kills) {
+    if (k.t > t) break; const age = t - k.t; if (age > 4) continue;
+    const kp = sample(k.k, k.t), vp = sample(k.v, k.t - 0.1) || sample(k.v, k.t - 3); if (!vp) continue;
+    const ku = unitAt(k.k, k.t), team = ku ? ku[1] : null;
+    if ((team === 'allies' && !opts.us) || (team === 'axis' && !opts.nva)) continue;
+    const [vx, vy] = scr(vp.x, vp.y); ctx.globalAlpha = 1 - age / 4;
+    const col = k.a === 'TEAM KILL' ? getCss('--tk') : (TEAM_COLOR[team] || '#fff');
+    if (kp) { const [kx, ky] = scr(kp.x, kp.y); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(vx, vy); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; const r = 4 * zoom;
+    ctx.beginPath(); ctx.moveTo(vx - r, vy - r); ctx.lineTo(vx + r, vy + r); ctx.moveTo(vx + r, vy - r); ctx.lineTo(vx - r, vy + r); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  for (const v of vehicles) drawVehicle(v, zoom);
+  for (const p of soldiers) drawSoldier(p, zoom);
+
+  if (opts.names) {
+    ctx.font = `${10.5 * Math.min(zoom, 1.4)}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const p of soldiers) { const [x, y] = scr(p.x, p.y); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(P[p.i].name, x + 7.5, y + 1); ctx.fillStyle = '#eef'; ctx.fillText(P[p.i].name, x + 7, y); }
+  }
+  if (follow != null) { const s = sample(follow, t); if (s) { const [x, y] = scr(s.x, s.y); ctx.strokeStyle = getCss('--accent'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 11 * zoom, 0, 7); ctx.stroke(); } }
+  lastEntities = { soldiers, vehicles };
+  $('alive').textContent = `${people.filter(p => p.team === 'allies').length} US · ${people.filter(p => p.team === 'axis').length} NVA on the field`;
+}
+let lastEntities = { soldiers: [], vehicles: [] };
+
+function rectOf(area) { const a = scr(area[0][0], area[0][1]), b = scr(area[1][0], area[1][1]);
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]; }
+function drawSectors(own) {   // like the game: the owner's colour multiplied over the map
+  ctx.save(); ctx.globalCompositeOperation = 'multiply';
+  SECTORS.forEach((s, si) => { if (own[si] === 'N') return;
+    ctx.fillStyle = own[si] === 'U' ? 'rgba(95,150,205,0.8)' : 'rgba(235,130,70,0.8)'; ctx.fillRect(...rectOf(s.area)); });
+  ctx.restore();
+}
+const ownerColor = o => o === 'U' ? TEAM_COLOR.allies : o === 'A' ? TEAM_COLOR.axis : getCss('--neutral');
+function drawStrongpoints(own) {
+  const ppc = IW / (WORLD.x1 - WORLD.x0) * view.s, z = Math.max(0.55, Math.min(1.6, view.s * IW / 1500));
+  SECTORS.forEach((s, si) => {
+    if (active[si] == null) {   // unknown: show every possible point, faint
+      for (const p of s.strongpoints) { const [x, y] = scr(p.x, p.y); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(x, y, p.r * ppc, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+      return;
+    }
+    const p = s.strongpoints[active[si]], [x, y] = scr(p.x, p.y), r = p.r * ppc;
+    const o = own ? own[si] : 'N', state = own ? sectorState(si, own) : null;
+    if (state !== 'lock') { ctx.fillStyle = 'rgba(255,248,225,0.22)'; ctx.strokeStyle = 'rgba(255,248,225,0.6)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = ownerColor(o);
+    ctx.beginPath(); ctx.moveTo(x - 6 * z, y - 3 * z); ctx.lineTo(x, y + 3 * z); ctx.lineTo(x + 6 * z, y - 3 * z); ctx.lineTo(x + 6 * z, y - 0.5 * z); ctx.lineTo(x, y + 5.5 * z); ctx.lineTo(x - 6 * z, y - 0.5 * z); ctx.closePath(); ctx.fill();
+    spLabel(x, y - Math.max(r * 0.25, 16 * z), p.name, state, ownerColor(o), z);
+  });
+}
+function spLabel(x, y, text, icon, underline, z) {
+  text = text.toUpperCase(); const fs = 11 * z; ctx.font = `600 ${fs}px system-ui, sans-serif`;
+  const tw = ctx.measureText(text).width, iw = icon ? fs * 1.25 : 0, padX = 6 * z, h = fs * 1.85, w = tw + iw + padX * 2, x0 = x - w / 2, y0 = y - h;
+  ctx.fillStyle = 'rgba(58,60,55,.85)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 2 * z); ctx.fill();
+  ctx.fillStyle = underline; ctx.fillRect(x0, y0 + h - 2.5 * z, w, 2.5 * z);
+  if (icon) { ctx.save(); ctx.translate(x0 + padX, y0 + h / 2 - fs * 0.5); ctx.scale(fs / 10, fs / 10); ctx.fillStyle = '#f1efe8'; ctx.fill(ICON[icon]); ctx.restore(); }
+  ctx.fillStyle = '#f4f2ec'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(text, x0 + padX + iw, y0 + h / 2 + 0.5);
+}
+function drawGrid() {   // only for maps without an in-game base (where the grid is already in the image)
+  const step = 20000, z = Math.max(0.6, Math.min(1.5, view.s * IW / 1500)); ctx.strokeStyle = 'rgba(255,245,210,.22)'; ctx.lineWidth = 1;
+  for (let v = -E; v <= E; v += step) {
+    let a = scr(v, E), b = scr(v, -E); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    a = scr(-E, v); b = scr(E, v); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  ctx.font = `700 ${11 * z}px system-ui`; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(235,235,235,.75)';
+  for (let c = 0; c < 10; c++) for (let r = 0; r < 10; r++) { const [x, y] = scr(-E + c * step, E - r * step); ctx.fillText('ABCDEFGHIJ'[c] + (r + 1), x + 4 * z, y + 3 * z); }
+}
+
+// Side panel: the active strongpoint of each sector (found from where players fought; can be changed)
+function renderStrongpoints() {
+  if (!SECTORS.length) { $('sp').innerHTML = ''; return; }
+  let html = '<h2>Active strongpoints</h2>';
+  ORDER.forEach((si, k) => {
+    const s = SECTORS[si], conf = (MAPD.active[si] || {}).conf || 0;
+    html += `<div class="sp-row"><span class="sec">Sector ${k + 1}</span><select data-si="${si}"><option value="">? unknown</option>` +
+      s.strongpoints.map((p, j) => `<option value="${j}" ${active[si] === j ? 'selected' : ''}>${esc(p.name)}${AUTO[si] === j ? (conf >= 0.6 ? ' (auto)' : ' (auto, unsure)') : ''}</option>`).join('') + '</select></div>';
+  });
+  html += `<div class="sp-note">Found from where players fought. Sector 1 is the US side.${SCORES.length ? '' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
+  $('sp').innerHTML = html;
+  $('sp').querySelectorAll('select').forEach(el => el.onchange = () => { active[+el.dataset.si] = el.value === '' ? null : +el.value; draw(); });
+}
+
+function drawSoldier(p, zoom) {
+  const [x, y] = scr(p.x, p.y), r = 3.6 * zoom;
+  ctx.fillStyle = TEAM_COLOR[p.team]; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1;
+  if (p.role === 'armycommander') { star(x, y, r * 2, r * 0.9); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke(); return; }
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+  if (p.role === 'squadleader') { ctx.strokeStyle = TEAM_COLOR[p.team]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 2.8, 0, 7); ctx.stroke(); }
+}
+function star(x, y, R1, r1) { ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r1 : R1; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); }
+function drawVehicle(v, zoom) {
+  const [x, y] = scr(v.x, v.y), c = TEAM_COLOR[v.team], s = 7 * zoom;
+  ctx.fillStyle = c; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  if (v.kind === 'tank') { ctx.roundRect(x - s * 1.3, y - s * 0.8, s * 2.6, s * 1.6, 3); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, s * 0.5, 0, 7); ctx.stroke(); }
+  else if (v.kind === 'heli') { ctx.arc(x, y, s, 0, 7); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - s * 1.6, y); ctx.lineTo(x + s * 1.6, y); ctx.moveTo(x, y - s * 1.6); ctx.lineTo(x, y + s * 1.6); ctx.stroke(); }
+  else if (v.kind === 'boat') { ctx.moveTo(x - s * 1.4, y - s * 0.6); ctx.lineTo(x + s * 0.8, y - s * 0.6); ctx.lineTo(x + s * 1.5, y); ctx.lineTo(x + s * 0.8, y + s * 0.6); ctx.lineTo(x - s * 1.4, y + s * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  else { ctx.rect(x - s * 1.1, y - s * 0.7, s * 2.2, s * 1.4); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = '#fff'; ctx.font = `600 ${9 * zoom}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(v.crew.length, x + (v.kind === 'heli' ? 0 : 0), y + 0.5);
+}
+
+// ---------- side panel ----------
+function renderTeams() {
+  const by = { allies: new Map(), axis: new Map() };
+  for (let i = 0; i < N; i++) {
+    const u = unitAt(i, t); if (!u || !by[u[1]]) continue;
+    const tr = tracks[i], k = bisect(tr, t); if (k < 0) continue;
+    const gone = tr.slice(k).length === 0;
+    const m = by[u[1]]; (m.get(u[2]) || m.set(u[2], []).get(u[2])).push({ i, role: u[3], alive: !!sample(i, t) });
+  }
+  let html = '';
+  for (const [team, label] of [['allies', 'US'], ['axis', 'NVA']]) {
+    const squads = [...by[team].entries()].sort((a, b) => (a[0] === 'command' ? -1 : b[0] === 'command' ? 1 : String(a[0]).localeCompare(String(b[0]))));
+    const total = squads.reduce((n, s) => n + s[1].length, 0), alive = squads.reduce((n, s) => n + s[1].filter(m => m.alive).length, 0);
+    html += `<div class="team"><div class="team-head" style="color:${TEAM_COLOR[team]}"><span>${label}</span><span>${alive}/${total} alive</span></div>`;
+    for (const [sq, members] of squads) {
+      html += `<div class="squad">${esc(sq)}</div>`;
+      for (const m of members.sort((a, b) => (a.role === 'squadleader' ? -1 : 0) - (b.role === 'squadleader' ? -1 : 0)))
+        html += `<div class="member ${m.alive ? '' : 'dead'} ${follow === m.i ? 'sel' : ''}" data-i="${m.i}"><span>${esc((P[m.i].clan ? P[m.i].clan + ' ' : '') + P[m.i].name)}</span><span class="role">${ROLE_SHORT[m.role] || m.role || ''}</span></div>`;
+    }
+    html += '</div>';
+  }
+  $('teams').innerHTML = '<h2>Teams</h2>' + html;
+  $('teams').querySelectorAll('.member').forEach(el => el.onclick = () => { const i = +el.dataset.i; follow = follow === i ? null : i; draw(); renderTeams(); });
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- timeline ----------
+function drawHist() {
+  const h = $('hist'), c = h.getContext('2d'), W = h.width, H = h.height; c.clearRect(0, 0, W, H);
+  c.fillStyle = '#222924'; c.fillRect(0, H * 0.25, W, H * 0.5);
+  const bins = 120, counts = new Array(bins).fill(0);
+  for (const k of kills) { if (k.t < T0) continue; const b = Math.min(bins - 1, Math.floor((k.t - T0) / (T1 - T0) * bins)); counts[b]++; }
+  const mx = Math.max(1, ...counts); c.fillStyle = '#5b6a5e';
+  counts.forEach((n, b) => { const bh = n / mx * H * 0.5; c.fillRect(b * W / bins + 1, H * 0.75 - bh, W / bins - 2, bh); });
+  const x = (t - T0) / (T1 - T0) * W; c.fillStyle = getCss('--accent'); c.fillRect(x - 1.5 * DPR, 0, 3 * DPR, H);
+}
+function setTime(nt) { t = Math.max(T0, Math.min(T1, nt)); $('scrub').value = (t - T0) / (T1 - T0) * 1000; $('time').textContent = fmt(t) + ' / ' + fmt(T1); draw(); drawHist(); }
+$('scrub').oninput = e => setTime(T0 + e.target.value / 1000 * (T1 - T0));
+
+// ---------- controls ----------
+[1, 2, 4, 8, 16, 32].forEach(v => { const b = document.createElement('button'); b.textContent = v + '×'; b.onclick = () => { speed = v; markSpeed(); }; b.dataset.v = v; $('speeds').appendChild(b); });
+function markSpeed() { $('speeds').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.v === speed)); }
+markSpeed();
+function setPlaying(p) { playing = p; $('play').textContent = p ? '❚❚ Pause' : '▶ Play'; if (p && t >= T1) setTime(T0); }
+$('play').onclick = () => setPlaying(!playing);
+$('back').onclick = () => setTime(t - 30); $('fwd').onclick = () => setTime(t + 30);
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  if (e.code === 'ArrowLeft') setTime(t - 10); if (e.code === 'ArrowRight') setTime(t + 10);
+  if (e.code === 'Escape') { follow = null; renderTeams(); draw(); }
+});
+
+let last = performance.now(), panelClock = 0;
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (playing) { setTime(t + dt * speed); if (t >= T1) setPlaying(false); panelClock += dt; if (panelClock > 0.5) { panelClock = 0; renderTeams(); } }
+  requestAnimationFrame(loop);
+}
+
+// ---------- pan / zoom / hover ----------
+let drag = null;
+cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const f = Math.exp(-e.deltaY * 0.0015), ns = Math.max(0.2, Math.min(8, view.s * f)); const k = ns / view.s;
+  view.ox = mx - (mx - view.ox) * k; view.oy = my - (my - view.oy) * k; view.s = ns; draw(); }, { passive: false });
+cv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: false }; cv.classList.add('dragging'); });
+window.addEventListener('mouseup', e => { if (drag && !drag.moved) pick(e); drag = null; cv.classList.remove('dragging'); });
+window.addEventListener('mousemove', e => {
+  if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; follow = null; }
+    view.ox = drag.ox + dx; view.oy = drag.oy + dy; draw(); return; }
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  if (mx < 0 || my < 0 || mx > r.width || my > r.height) { $('tip').style.display = 'none'; return; }
+  const hit = nearest(mx, my); const tip = $('tip');
+  if (!hit) { tip.style.display = 'none'; return; }
+  tip.innerHTML = hit.html; tip.style.display = 'block'; tip.style.left = (mx + 14) + 'px'; tip.style.top = (my + 10) + 'px';
+});
+cv.addEventListener('dblclick', () => { follow = null; fit(); draw(); });
+function nearest(mx, my) {
+  let best = null, bd = 14;
+  for (const v of lastEntities.vehicles) { const [x, y] = scr(v.x, v.y), d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d;
+    const label = { tank: 'Tank', heli: 'Helicopter', boat: 'Boat', vehicle: 'Vehicle' }[v.kind];
+    best = { i: v.crew[0].i, html: `<b>${label}</b> (est.) · ${Math.round(v.speed * 3.6)} km/h${v.kind === 'heli' ? ' · alt ' + Math.round(v.z / 100) + ' m' : ''}<br>` + v.crew.map(p => esc(P[p.i].name) + ' <span style="color:#9aa39b">' + (ROLE_SHORT[p.role] || '') + '</span>').join('<br>') }; } }
+  for (const p of lastEntities.soldiers) { const [x, y] = scr(p.x, p.y), d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d;
+    best = { i: p.i, html: `<b>${esc(P[p.i].name)}</b><br>${ROLE_SHORT[p.role] || p.role} · ${esc(p.squad)} · ${p.team === 'allies' ? 'US' : 'NVA'}` }; } }
+  return best;
+}
+function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.clientX - r.left, e.clientY - r.top); follow = h ? h.i : null; renderTeams(); draw(); }
+
+// ---------- start ----------
+const m = R.meta;
+$('title').textContent = `${m.map_name} · ${m.game_mode ? m.game_mode[0].toUpperCase() + m.game_mode.slice(1) : ''}`;
+$('subtitle').textContent = `${m.server} · ${new Date(m.start_utc).toLocaleString()}`;
+if (m.score) { $('sc-us').textContent = m.score.allies; $('sc-nva').textContent = m.score.axis; }
+if (T0 > 120) { const n = $('notice'); n.textContent = `Positions recorded from ${fmt(T0)} of the match (the recorder started mid-match).`; n.style.display = 'block'; }
+img.onload = () => {
+  IW = img.naturalWidth; IH = img.naturalHeight;
+  BOUNDS = computeBounds(); resize(); fit(); setTime(T0); renderTeams(); renderStrongpoints(); requestAnimationFrame(loop);
+};
+img.src = MAPD.image;
+window.addEventListener('resize', () => { resize(); });
+</script>
+</body>
+</html>

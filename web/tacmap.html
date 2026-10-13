@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HLL:V Tactical Map</title>
+<style>
+  :root {
+    --bg: #0f1210; --panel: #171b18; --panel-2: #1f2521; --line: #2c342e;
+    --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c;
+    --us: #3d8fd9; --nva: #d9533d; --neutral: #d8d4c8; --accent: #d9b44a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: grid; grid-template-columns: 300px 1fr; height: 100vh; overflow: hidden; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px; }
+  h1 { font-size: 15px; margin: 0 0 12px; letter-spacing: .02em; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+  select, button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 9px; font: inherit; cursor: pointer; }
+  select { width: 100%; }
+  button:hover, select:hover { border-color: #46524a; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .score { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; font-weight: 600; font-size: 15px; }
+  .score .us { color: var(--us); } .score .nva { color: var(--nva); }
+  .sector { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 8px; background: #191e1a; }
+  .sector-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .sector-head b { font-size: 12px; }
+  .owner { display: flex; gap: 2px; }
+  .owner button { padding: 2px 7px; font-size: 11px; min-width: 0; }
+  .owner button.on.us { background: var(--us); border-color: var(--us); color: #fff; }
+  .owner button.on.nva { background: var(--nva); border-color: var(--nva); color: #fff; }
+  .owner button.on.neu { background: #6b6a62; border-color: #6b6a62; color: #fff; }
+  .cand { display: flex; align-items: center; gap: 7px; padding: 3px 4px; border-radius: 5px; cursor: pointer; color: var(--muted); }
+  .cand:hover { background: var(--panel-2); color: var(--text); }
+  .cand.on { color: var(--text); font-weight: 600; }
+  .cand input { margin: 0; accent-color: var(--accent); }
+  .toggles label { display: flex; gap: 7px; align-items: center; padding: 2px 0; color: var(--muted); cursor: pointer; }
+  .hint { color: var(--faint); font-size: 12px; margin-top: 10px; }
+  .note { color: var(--muted); font-size: 12px; background: #1d221e; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; margin-top: 8px; }
+  main { position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas.drag { cursor: grabbing; }
+  #tip { position: absolute; pointer-events: none; background: rgba(15,18,16,.95); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; white-space: nowrap; }
+  @media (max-width: 800px) { body { grid-template-columns: 1fr; grid-template-rows: 1fr 320px; } aside { order: 2; border-right: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Tactical map</h1>
+  <select id="mapSel"></select>
+  <div class="note" id="mapNote"></div>
+
+  <h2>Score</h2>
+  <div class="score"><span class="us">US <span id="scUS">0</span></span>
+    <span class="row"><button id="usGain" title="US takes a sector (Ctrl+→ or Ctrl+↑)">US ▶</button><button id="nvaGain" title="NVA takes a sector (Ctrl+← or Ctrl+↓)">◀ NVA</button></span>
+    <span class="nva"><span id="scNVA">0</span> NVA</span></div>
+  <div class="row" style="margin-top:6px">
+    <button id="startPos">Match start (2–2)</button>
+    <button id="randomize">Random layout</button>
+  </div>
+
+  <h2>Sectors &amp; active strongpoints</h2>
+  <div id="sectors"></div>
+
+  <h2>Show</h2>
+  <div class="toggles">
+    <label><input type="checkbox" id="tTint" checked> Sector colours</label>
+    <label><input type="checkbox" id="tNames" checked> Strongpoint names</label>
+    <label><input type="checkbox" id="tCircles" checked> Capture circles</label>
+    <label><input type="checkbox" id="tOthers"> Other possible strongpoints</label>
+    <label><input type="checkbox" id="tBounds"> Sector lines</label>
+  </div>
+
+  <h2>Export</h2>
+  <div class="row"><button id="png">Save as PNG</button><button id="link">Copy link</button></div>
+  <div class="hint">Click a circle to make it the active strongpoint · click inside a sector to change its owner · scroll to zoom · drag to move · double-click to reset the view.</div>
+</aside>
+<main>
+  <canvas id="cv"></canvas>
+  <div id="tip"></div>
+</main>
+
+<script>
+const DATA = /*__TACMAP__*/null;
+const $ = id => document.getElementById(id);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const OWN = { U: 'allies', A: 'axis', N: 'neutral' };
+
+// ---------- icons (lock / bolt / shield), drawn in a 10x10 box ----------
+const ICON = {
+  lock: new Path2D('M2.6 4.6V3.3a2.4 2.4 0 0 1 4.8 0v1.3h.8v5H1.8v-5zm1.3 0h2.2V3.3a1.1 1.1 0 0 0-2.2 0z'),
+  bolt: new Path2D('M6 0 1.8 5.6h2.7L3.6 10l4.6-6H5.4z'),
+  shield: new Path2D('M5 0 9 1.6v3c0 2.6-1.7 4.5-4 5.4C2.7 9.1 1 7.2 1 4.6v-3z'),
+};
+
+// ---------- state ----------
+let M = null, img = new Image(), st = null;
+const view = { s: 1, ox: 0, oy: 0 };
+const cv = $('cv'), ctx = cv.getContext('2d');
+let DPR = 1;
+
+function mapById(id) { return DATA.maps.find(m => m.id === id) || DATA.maps[0]; }
+
+// sectors ordered from the US side (index 0) to the NVA side
+function usOrder(m) {
+  const c = m.sectors.map((s, i) => ({ i, x: (s.area[0][0] + s.area[1][0]) / 2, y: (s.area[0][1] + s.area[1][1]) / 2 }));
+  const key = { 'left to right': p => p.x, 'right to left': p => -p.x, 'bottom to top': p => p.y, 'top to bottom': p => -p.y }[m.us_side] || (p => p.x);
+  return c.sort((a, b) => key(a) - key(b)).map(p => p.i);
+}
+
+function setScore(us, nva) {
+  const order = usOrder(M), n = order.length;
+  us = Math.max(0, Math.min(n, us)); nva = Math.max(0, Math.min(n - us, nva));
+  order.forEach((si, k) => st.owner[si] = k < us ? 'U' : (k >= n - nva ? 'A' : 'N'));
+}
+function score() { return { us: st.owner.filter(o => o === 'U').length, nva: st.owner.filter(o => o === 'A').length }; }
+
+function loadMap(id, keepState) {
+  M = mapById(id);
+  if (!keepState || !st || st.map !== M.id) {
+    st = { map: M.id, active: M.sectors.map(() => 1), owner: M.sectors.map(() => 'N') };
+    setScore(2, 2);
+  }
+  $('mapNote').textContent = M.note || '';
+  $('mapNote').style.display = M.note ? 'block' : 'none';
+  img = new Image();
+  img.onload = () => { fit(); render(); };
+  img.src = M.image;
+  panel();
+}
+
+// ---------- coordinates ----------
+const W2I = (x, y) => [(x - M.world.x0) / (M.world.x1 - M.world.x0) * img.naturalWidth,
+                       (M.world.ytop - y) / (M.world.ytop - M.world.ybot) * img.naturalHeight];
+const W2S = (x, y) => { const [ix, iy] = W2I(x, y); return [ix * view.s + view.ox, iy * view.s + view.oy]; };
+const S2W = (sx, sy) => { const ix = (sx - view.ox) / view.s, iy = (sy - view.oy) / view.s;
+  return [M.world.x0 + ix / img.naturalWidth * (M.world.x1 - M.world.x0), M.world.ytop - iy / img.naturalHeight * (M.world.ytop - M.world.ybot)]; };
+const pxPerCm = () => img.naturalWidth / (M.world.x1 - M.world.x0) * view.s;
+
+function fit() {
+  const r = cv.getBoundingClientRect();
+  const s = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+  view.s = s; view.ox = (r.width - img.naturalWidth * s) / 2; view.oy = (r.height - img.naturalHeight * s) / 2;
+}
+function resize() { DPR = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * DPR; cv.height = r.height * DPR; render(); }
+
+// ---------- sector state helpers ----------
+function sectorState(si) {
+  // shield = owned and touching a sector it can lose · bolt = neutral, open to both · lock = locked
+  const o = st.owner[si];
+  if (o === 'N') return 'bolt';
+  const order = usOrder(M), k = order.indexOf(si);
+  const nb = [order[k - 1], order[k + 1]].filter(v => v !== undefined).map(v => st.owner[v]);
+  return nb.some(n => n !== o) ? 'shield' : 'lock';
+}
+const ownerColor = o => o === 'U' ? css('--us') : o === 'A' ? css('--nva') : css('--neutral');
+
+// ---------- drawing ----------
+function draw(c, W, H, forExport) {
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = '#0b0d0c'; c.fillRect(0, 0, W, H);
+  if (!img.complete || !img.naturalWidth) return;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(img, view.ox, view.oy, img.naturalWidth * view.s, img.naturalHeight * view.s);
+  const ppc = pxPerCm(), z = Math.max(0.55, Math.min(1.8, view.s * img.naturalWidth / 1500));
+
+  if (!M.grid_baked) drawGrid(c, z);
+
+  // sector colours, like the game: multiply tint over the map
+  if ($('tTint').checked) M.sectors.forEach((s, si) => {
+    const o = st.owner[si]; if (o === 'N') return;
+    const [a, b] = [W2S(s.area[0][0], s.area[0][1]), W2S(s.area[1][0], s.area[1][1])];
+    c.save(); c.globalCompositeOperation = 'multiply';
+    c.fillStyle = o === 'U' ? 'rgba(95,150,205,0.85)' : 'rgba(235,130,70,0.85)';
+    c.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+    c.restore();
+  });
+  if ($('tBounds').checked) M.sectors.forEach(s => {
+    const [a, b] = [W2S(s.area[0][0], s.area[0][1]), W2S(s.area[1][0], s.area[1][1])];
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.5; c.setLineDash([6, 5]);
+    c.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+    c.setLineDash([]);
+  });
+
+  // other possible strongpoints (faint)
+  if ($('tOthers').checked) M.sectors.forEach((s, si) => s.strongpoints.forEach((p, k) => {
+    if (k === st.active[si]) return;
+    const [x, y] = W2S(p.x, p.y), r = p.r * ppc;
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]);
+    c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.setLineDash([]);
+    if ($('tNames').checked) label(c, x, y - r * 0.15, p.name, null, 'rgba(255,255,255,.65)', z * 0.85, true);
+  }));
+
+  // active strongpoints
+  M.sectors.forEach((s, si) => {
+    const p = s.strongpoints[st.active[si]]; if (!p) return;
+    const [x, y] = W2S(p.x, p.y), r = p.r * ppc, state = sectorState(si);
+    if ($('tCircles').checked && state !== 'lock') {
+      c.fillStyle = 'rgba(255,248,225,0.30)'; c.strokeStyle = 'rgba(255,248,225,0.55)'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
+    }
+    // chevron marker at the point
+    c.fillStyle = ownerColor(st.owner[si]);
+    c.beginPath(); c.moveTo(x - 6 * z, y - 3 * z); c.lineTo(x, y + 3 * z); c.lineTo(x + 6 * z, y - 3 * z); c.lineTo(x + 6 * z, y - 0.5 * z); c.lineTo(x, y + 5.5 * z); c.lineTo(x - 6 * z, y - 0.5 * z); c.closePath(); c.fill();
+    if ($('tNames').checked) label(c, x, y - Math.max(r * 0.25, 16 * z), p.name, state, ownerColor(st.owner[si]), z, false);
+  });
+}
+
+function label(c, x, y, text, icon, underline, z, faint) {
+  text = text.toUpperCase();
+  const fs = 11.5 * z; c.font = `600 ${fs}px system-ui, sans-serif`;
+  const tw = c.measureText(text).width, iw = icon ? fs * 1.25 : 0, padX = 7 * z, h = fs * 1.9;
+  const w = tw + iw + padX * 2, x0 = x - w / 2, y0 = y - h;
+  c.fillStyle = faint ? 'rgba(40,42,38,.55)' : 'rgba(58,60,55,.88)';
+  c.beginPath(); c.roundRect(x0, y0, w, h, 2 * z); c.fill();
+  if (underline && !faint) { c.fillStyle = underline; c.fillRect(x0, y0 + h - 2.5 * z, w, 2.5 * z); }
+  if (icon) { c.save(); c.translate(x0 + padX, y0 + h / 2 - fs * 0.5); c.scale(fs / 10, fs / 10); c.fillStyle = '#f1efe8'; c.fill(ICON[icon]); c.restore(); }
+  c.fillStyle = faint ? 'rgba(255,255,255,.75)' : '#f4f2ec'; c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.fillText(text, x0 + padX + iw, y0 + h / 2 + 0.5);
+}
+
+function drawGrid(c, z) {
+  const step = 20000; c.strokeStyle = 'rgba(255,245,210,.22)'; c.lineWidth = 1;
+  for (let v = -100000; v <= 100000; v += step) {
+    let [a, b] = [W2S(v, 100000), W2S(v, -100000)]; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+    [a, b] = [W2S(-100000, v), W2S(100000, v)]; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+  }
+  c.font = `700 ${12 * z}px system-ui, sans-serif`; c.textBaseline = 'top'; c.textAlign = 'left';
+  for (let col = 0; col < 10; col++) for (let row = 0; row < 10; row++) {
+    const [x, y] = W2S(-100000 + col * step, 100000 - row * step);
+    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillText('ABCDEFGHIJ'[col] + (row + 1), x + 5 * z, y + 4 * z);
+    c.fillStyle = 'rgba(235,235,235,.85)'; c.fillText('ABCDEFGHIJ'[col] + (row + 1), x + 4 * z, y + 3 * z);
+  }
+}
+
+function render() {
+  const W = cv.width / DPR, H = cv.height / DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); draw(ctx, W, H);
+  const sc = score(); $('scUS').textContent = sc.us; $('scNVA').textContent = sc.nva;
+  saveHash();
+}
+
+// ---------- side panel ----------
+function panel() {
+  const order = usOrder(M);
+  $('sectors').innerHTML = order.map((si, k) => {
+    const s = M.sectors[si];
+    const o = st.owner[si];
+    return `<div class="sector"><div class="sector-head"><b>Sector ${k + 1}${k === 0 ? ' (US side)' : k === order.length - 1 ? ' (NVA side)' : ''}</b>
+      <span class="owner" data-si="${si}">
+        <button class="${o === 'U' ? 'on us' : ''}" data-o="U">US</button><button class="${o === 'N' ? 'on neu' : ''}" data-o="N">–</button><button class="${o === 'A' ? 'on nva' : ''}" data-o="A">NVA</button>
+      </span></div>
+      ${s.strongpoints.map((p, j) => `<label class="cand ${st.active[si] === j ? 'on' : ''}"><input type="radio" name="s${si}" data-si="${si}" data-j="${j}" ${st.active[si] === j ? 'checked' : ''}>${esc(p.name)}</label>`).join('')}
+    </div>`;
+  }).join('');
+  $('sectors').querySelectorAll('.owner button').forEach(b => b.onclick = () => { st.owner[+b.parentNode.dataset.si] = b.dataset.o; panel(); render(); });
+  $('sectors').querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { st.active[+r.dataset.si] = +r.dataset.j; panel(); render(); });
+}
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+
+// ---------- interactions ----------
+function hit(sx, sy) {
+  const [wx, wy] = S2W(sx, sy);
+  for (let si = 0; si < M.sectors.length; si++) {
+    const s = M.sectors[si];
+    for (let j = 0; j < s.strongpoints.length; j++) {
+      const p = s.strongpoints[j];
+      if (Math.hypot(wx - p.x, wy - p.y) <= p.r) return { si, j, p };
+    }
+  }
+  for (let si = 0; si < M.sectors.length; si++) {
+    const [a, b] = M.sectors[si].area;
+    if (wx >= Math.min(a[0], b[0]) && wx <= Math.max(a[0], b[0]) && wy >= Math.min(a[1], b[1]) && wy <= Math.max(a[1], b[1])) return { si };
+  }
+  return null;
+}
+let drag = null;
+cv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: false }; cv.classList.add('drag'); });
+window.addEventListener('mouseup', e => {
+  if (drag && !drag.moved) {
+    const r = cv.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top);
+    if (h && h.j !== undefined && h.j !== st.active[h.si]) st.active[h.si] = h.j;
+    else if (h) st.owner[h.si] = { U: 'N', N: 'A', A: 'U' }[st.owner[h.si]];
+    if (h) { panel(); render(); }
+  }
+  drag = null; cv.classList.remove('drag');
+});
+window.addEventListener('mousemove', e => {
+  if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    view.ox = drag.ox + dx; view.oy = drag.oy + dy; render(); return; }
+  const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('tip');
+  if (mx < 0 || my < 0 || mx > r.width || my > r.height || !M) { tip.style.display = 'none'; return; }
+  const [wx, wy] = S2W(mx, my), h = hit(mx, my);
+  const col = Math.floor((wx + 100000) / 20000), row = Math.floor((100000 - wy) / 20000);
+  const grid = col >= 0 && col < 10 && row >= 0 && row < 10 ? 'ABCDEFGHIJ'[col] + (row + 1) : '';
+  let html = grid ? `<b>${grid}</b>` : '';
+  if (h && h.p) html += ` · ${esc(h.p.name)}${h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
+  else if (h) html += ` · sector ${usOrder(M).indexOf(h.si) + 1} — click to change owner`;
+  tip.innerHTML = html; tip.style.display = html ? 'block' : 'none'; tip.style.left = (mx + 14) + 'px'; tip.style.top = (my + 12) + 'px';
+});
+cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  const ns = Math.max(0.1, Math.min(6, view.s * Math.exp(-e.deltaY * 0.0015))), k = ns / view.s;
+  view.ox = mx - (mx - view.ox) * k; view.oy = my - (my - view.oy) * k; view.s = ns; render(); }, { passive: false });
+cv.addEventListener('dblclick', () => { fit(); render(); });
+window.addEventListener('keydown', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  const sc = score();
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); gain('U'); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); gain('A'); }
+});
+function gain(team) {
+  const sc = score(), n = M.sectors.length;
+  if (team === 'U') { if (sc.us + sc.nva < n) setScore(sc.us + 1, sc.nva); else setScore(sc.us + 1, sc.nva - 1); }
+  else { if (sc.us + sc.nva < n) setScore(sc.us, sc.nva + 1); else setScore(sc.us - 1, sc.nva + 1); }
+  panel(); render();
+}
+$('usGain').onclick = () => gain('U'); $('nvaGain').onclick = () => gain('A');
+$('startPos').onclick = () => { setScore(2, 2); panel(); render(); };
+$('randomize').onclick = () => { st.active = M.sectors.map(s => Math.floor(Math.random() * s.strongpoints.length)); panel(); render(); };
+['tTint', 'tNames', 'tCircles', 'tOthers', 'tBounds'].forEach(id => $(id).onchange = render);
+$('png').onclick = () => {
+  // export the whole map at the image's native resolution
+  const W = img.naturalWidth, H = img.naturalHeight, saved = { ...view };
+  view.s = 1; view.ox = 0; view.oy = 0;
+  const oc = document.createElement('canvas'); oc.width = W; oc.height = H; draw(oc.getContext('2d'), W, H, true);
+  Object.assign(view, saved);
+  const a = document.createElement('a'); a.download = `${M.id}_tacmap.png`; a.href = oc.toDataURL('image/png'); a.click();
+};
+$('link').onclick = async () => {
+  saveHash();
+  const url = canSetHash ? location.href : stateHash();
+  try { await navigator.clipboard.writeText(url); $('link').textContent = canSetHash ? 'Copied' : 'Copied (add after the page address)'; }
+  catch { $('link').textContent = 'Copy failed'; }
+  setTimeout(() => $('link').textContent = 'Copy link', 2000);
+};
+
+// ---------- shareable state in the URL ----------
+function stateHash() { return `#map=${st.map}&sp=${st.active.join('')}&own=${st.owner.join('')}`; }
+// Some previews (sandboxed frames) refuse history changes: then the state simply isn't kept in the address
+let canSetHash = true;
+function saveHash() {
+  if (!st || !canSetHash) return; const h = stateHash();
+  try { if (location.hash !== h) history.replaceState(null, '', h); } catch { canSetHash = false; }
+}
+function readHash() {
+  let p; try { p = new URLSearchParams(location.hash.slice(1)); } catch { return null; } const id = p.get('map'); if (!id) return null;
+  const m = mapById(id), sp = p.get('sp') || '', own = p.get('own') || '';
+  return { map: m.id, active: m.sectors.map((s, i) => Math.min(s.strongpoints.length - 1, +sp[i] || 0)), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
+}
+
+// ---------- start ----------
+if (!DATA) { document.body.innerHTML = '<p style="padding:24px">No map data. Build with: python recorder/tools/build_tacmap.py</p>'; }
+else {
+  $('mapSel').innerHTML = DATA.maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  $('mapSel').onchange = () => loadMap($('mapSel').value);
+  const fromHash = readHash();
+  if (fromHash) { st = fromHash; $('mapSel').value = st.map; loadMap(st.map, true); } else loadMap(DATA.default || DATA.maps[0].id);
+  window.addEventListener('resize', resize); resize();
+}
+</script>
+</body>
+</html>

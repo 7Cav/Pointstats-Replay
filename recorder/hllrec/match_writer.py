@@ -93,8 +93,10 @@ class MatchWriter:
         Writes only what changed. Returns True if a line was written."""
         t = round(now - self.start_ts, 1)
         pos_changes, unit_changes = [], []
+        present = set()
         for p in players:
             i = self._idx(p["id"], p["name"], p.get("clan", ""))
+            present.add(i)
             x, y, z = p["pos"]
             pos = None if (x, y, z) == (0, 0, 0) else (round(x / 10), round(y / 10), round(z / 10))
             if self.last_pos.get(i, "never") != pos:
@@ -104,6 +106,11 @@ class MatchWriter:
             if self.last_unit.get(i) != unit:
                 self.last_unit[i] = unit
                 unit_changes.append([i, *unit])
+        # Players who left the server: mark them as having no position
+        for i, pos in list(self.last_pos.items()):
+            if pos is not None and i not in present:
+                self.last_pos[i] = None
+                pos_changes.append([i])
         if not pos_changes and not unit_changes:
             return False
         line = {"t": t, "p": pos_changes}
@@ -121,8 +128,14 @@ class MatchWriter:
         self.events_f.write(json.dumps(ev, separators=(",", ":"), ensure_ascii=False) + "\n")
         self.meta["events"] += 1
 
-    def set_score(self, allied: int, axis: int) -> None:
-        self.meta["score"] = {"allies": allied, "axis": axis}
+    def set_score(self, allied: int, axis: int, now: float = None) -> None:
+        """Keeps the latest score; each change is also logged as a SCORE event,
+        so the replay can colour the sectors as they are captured."""
+        score = {"allies": allied, "axis": axis}
+        if score != self.meta["score"]:
+            self.add_event({"ts": now or datetime.now(timezone.utc).timestamp(),
+                            "a": "SCORE", "us": allied, "nva": axis})
+        self.meta["score"] = score
 
     def _maybe_flush(self, now: float) -> None:
         if now - self._last_meta_write > 30:

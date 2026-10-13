@@ -1,0 +1,38 @@
+"""Build the stand-alone interactive tactical map (one .html file).
+
+Usage, from the project folder:
+  python recorder/tools/build_tacmap.py
+
+Reads maps/maps.json, maps/strongpoints.json and the map images, writes
+data/tacmap.html. Open it in any browser; no server needed.
+
+For each map, a base made from in-game screenshots (the "ingame" entry in
+maps.json, grid included) is used when it exists. Otherwise the plain top-down
+image is used and the grid is drawn on top.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mapdata import load_configs, map_payload  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATE = ROOT / "web" / "tacmap.html"
+OUT = ROOT / "data" / "tacmap.html"
+
+
+def main() -> None:
+    maps_cfg, sp = load_configs()
+    out_maps = [m for m in (map_payload(mid, maps_cfg, sp) for mid in sp) if m]
+    data = {"default": "wdeve", "maps": out_maps}
+    html = TEMPLATE.read_text(encoding="utf-8").replace(
+        "/*__TACMAP__*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(html, encoding="utf-8")
+    print(f"Tactical map written: {OUT}  ({OUT.stat().st_size / 1e6:.1f} MB, {len(out_maps)} maps)")
+
+
+if __name__ == "__main__":
+    main()

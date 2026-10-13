@@ -1,0 +1,54 @@
+{
+  "_comment": "World coordinates are in cm. extent = half the map size (100000 = 2 km map). flip_y: game Y grows north, image Y grows down. Strongpoints are in strongpoints.json. ingame = base made from in-game screenshots (grid included) and the world area it covers. water_world = area covered by maps/water/<id>.png when it is not the whole extent.",
+  "wdeva": {
+    "name": "Vạn Tường",
+    "image": "van-tuong.jpg",
+    "extent": 100000,
+    "flip_y": true
+  },
+  "wdevb": {
+    "name": "Quảng Ngãi",
+    "image": "quang-ngai.jpg",
+    "extent": 100000,
+    "flip_y": true
+  },
+  "wdevc": {
+    "name": "Huế Outskirts",
+    "image": "hue-outskirts.jpg",
+    "extent": 100000,
+    "flip_y": true
+  },
+  "wdevd": {
+    "name": "Đăk Tô Airfield",
+    "image": "dak-to-airfield.jpg",
+    "extent": 100000,
+    "flip_y": true
+  },
+  "wdeve": {
+    "name": "Cam Ranh Port",
+    "image": "cam-ranh-port.jpg",
+    "extent": 100000,
+    "flip_y": true,
+    "ingame": {
+      "image": "ingame/cam-ranh-port_tacmap.jpg",
+      "world": {
+        "x0": -100000,
+        "x1": 100000,
+        "ytop": 60000,
+        "ybot": -60000
+      }
+    },
+    "water_world": {
+      "x0": -100000,
+      "x1": 100000,
+      "ytop": 60000,
+      "ybot": -60000
+    }
+  },
+  "wdevf": {
+    "name": "Thanh Hòa Bridge",
+    "image": "thanh-hoa-bridge.jpg",
+    "extent": 100000,
+    "flip_y": true
+  }
+}

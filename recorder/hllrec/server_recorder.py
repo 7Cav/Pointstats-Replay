@@ -154,7 +154,7 @@ class ServerRecorder(threading.Thread):
             elif not self.pending_start and 30 < remaining < match_time - 30:
                 self._open_match(cur, now - played, "joined mid-match")
         if self.match:
-            self.match.set_score(int(state.get("allied_score") or 0), int(state.get("axis_score") or 0))
+            self.match.set_score(int(state.get("allied_score") or 0), int(state.get("axis_score") or 0), now)
 
     # ---- positions -------------------------------------------------------------
     def read_positions(self) -> None:
