@@ -6,7 +6,7 @@ Usage, from the project folder:
 Pages:
   /                         home: the servers, then each server's matches
   /replay/<server>/<match>  the replay (add ?download=1 to save it as one .html file)
-  /tacmap                   the interactive tactical map
+  /maps                     HLL Maps: the interactive tactical map (with drawing tools)
 
 It only reads the files in data/; it never talks to CRCON or the game servers.
 There are no accounts yet: by default it only answers this computer (127.0.0.1).
@@ -42,6 +42,7 @@ DATA = DATA if DATA.is_absolute() else ROOT / DATA
 CACHE = ROOT / "data" / "replays"
 INDEX = ROOT / "web" / "index.html"
 _lock = threading.Lock()
+FAVICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#d9b44a"/></svg>'
 
 
 def server_list() -> list:
@@ -115,6 +116,18 @@ def replay_html(folder: Path) -> bytes:
     return html
 
 
+def tacmap_html() -> bytes:
+    """The maps page, rebuilt when the page template or the map data changed."""
+    out = build_tacmap.OUT
+    sources = [build_tacmap.TEMPLATE, ROOT / "maps" / "maps.json", ROOT / "maps" / "strongpoints.json"]
+    sources += list((ROOT / "maps" / "ingame").glob("*"))
+    newest = max(p.stat().st_mtime for p in sources if p.exists())
+    if not out.exists() or out.stat().st_mtime < newest:
+        with _lock:
+            build_tacmap.main()
+    return out.read_bytes()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "hll-match-recorder"
 
@@ -144,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not parts:
                 return self.send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+            if parts == ["favicon.ico"]:
+                return self.send(200, FAVICON, "image/svg+xml")
             if parts == ["api", "servers"]:
                 return self.json(server_list())
             if len(parts) == 3 and parts[:2] == ["api", "matches"]:
@@ -158,10 +173,9 @@ class Handler(BaseHTTPRequestHandler):
                     extra["Content-Disposition"] = f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}"
                 return self.send(200, replay_html(folder), "text/html; charset=utf-8", extra)
             if parts == ["tacmap"]:
-                if not build_tacmap.OUT.exists():
-                    with _lock:
-                        build_tacmap.main()
-                return self.send(200, build_tacmap.OUT.read_bytes(), "text/html; charset=utf-8")
+                return self.send(301, b"", "text/plain", {"Location": "/maps"})
+            if parts == ["maps"]:
+                return self.send(200, tacmap_html(), "text/html; charset=utf-8")
             return self.not_found()
         except (BrokenPipeError, ConnectionResetError):
             pass

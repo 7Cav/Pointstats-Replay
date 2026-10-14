@@ -28,3 +28,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Raw in-game screenshots used to build the maps (large, not needed in the repo)
+maps/screens/

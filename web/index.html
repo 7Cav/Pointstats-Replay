@@ -16,8 +16,10 @@
     font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   a { color: inherit; }
   header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
-  header h1 { margin: 0; font-size: 16px; letter-spacing: .03em; }
-  header h1 a { text-decoration: none; }
+  .nav { display: flex; gap: 4px; }
+  .nav a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 650; font-size: 15px; color: var(--muted); letter-spacing: .02em; }
+  .nav a:hover { color: var(--text); background: var(--panel-2); }
+  .nav a.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
   header .crumb { color: var(--muted); }
   header .right { margin-left: auto; display: flex; gap: 8px; }
   .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line);
@@ -67,9 +69,8 @@
 </head>
 <body>
 <header>
-  <h1><a href="#">HLL Match Replays</a></h1>
+  <nav class="nav"><a class="on" href="/#">HLL Match Replays</a><a href="/maps">HLL Maps</a></nav>
   <span class="crumb" id="crumb"></span>
-  <div class="right"><a class="btn" href="/tacmap" target="_blank" rel="noopener">Tactical map</a></div>
 </header>
 <main id="main"><div class="empty">Loading…</div></main>
 <footer>Recorded from CRCON (read-only). Garrisons, outposts and vehicles in replays are estimates.</footer>

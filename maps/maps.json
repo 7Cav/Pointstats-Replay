@@ -22,7 +22,22 @@
     "name": "Đăk Tô Airfield",
     "image": "dak-to-airfield.jpg",
     "extent": 100000,
-    "flip_y": true
+    "flip_y": true,
+    "ingame": {
+      "image": "ingame/dak-to-airfield_tacmap.jpg",
+      "world": {
+        "x0": -100000,
+        "x1": 100000,
+        "ytop": 60000,
+        "ybot": -60000
+      }
+    },
+    "water_world": {
+      "x0": -100000,
+      "x1": 100000,
+      "ytop": 60000,
+      "ybot": -60000
+    }
   },
   "wdeve": {
     "name": "Cam Ranh Port",

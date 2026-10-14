@@ -102,9 +102,12 @@ class ServerRecorder(threading.Thread):
         if not self.match:
             return
         meta = self.match.close(status)
-        self.log.info("Match saved: %s (%s, %d min, %d players, %.0f KB)",
-                      self.match.dir.name, status, meta["duration_s"] // 60, meta["players"],
-                      (meta.get("bytes_frames", 0) + meta.get("bytes_events", 0)) / 1024)
+        if meta["status"] == "empty":
+            self.log.info("Match not kept: nobody was on the map while recording (%s)", self.match.dir.name)
+        else:
+            self.log.info("Match saved: %s (%s, %d min, %d players, %.0f KB)",
+                          self.match.dir.name, status, meta["duration_s"] // 60, meta["players"],
+                          (meta.get("bytes_frames", 0) + meta.get("bytes_events", 0)) / 1024)
         self.match = None
         for name in apply_retention(self.dir, self.keep):
             self.log.info("Old match deleted (keeping %d): %s", self.keep, name)

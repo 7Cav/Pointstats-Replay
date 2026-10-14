@@ -45,8 +45,14 @@ class MatchWriter:
         self.start_ts = start_ts
         stamp = datetime.fromtimestamp(start_ts, timezone.utc).strftime("%Y%m%d_%H%M%S")
         self.map_id = map_info.get("id") or "unknown"
-        self.dir = server_dir / f"{stamp}_{self.map_id}"
-        self.dir.mkdir(parents=True, exist_ok=True)
+        # After a restart in the middle of a match, the same match gets a new folder
+        # (name_2, name_3...) instead of overwriting the part already saved
+        base = f"{stamp}_{self.map_id}"
+        self.dir, n = server_dir / base, 1
+        while self.dir.exists():
+            n += 1
+            self.dir = server_dir / f"{base}_{n}"
+        self.dir.mkdir(parents=True)
 
         self.meta = {
             "format": 1,
@@ -158,6 +164,11 @@ class MatchWriter:
         self.flush()
         self.frames_f.close()
         self.events_f.close()
+        if self.meta["frames"] == 0:
+            # Nobody on the map (empty server, or stopped right away): nothing to replay
+            shutil.rmtree(self.dir, ignore_errors=True)
+            self.meta["status"] = "empty"
+            return self.meta
         self.meta["end_utc"] = datetime.now(timezone.utc).isoformat()
         self.meta["status"] = status
         self.meta["bytes_frames"] = _compress(self.dir / "frames.jsonl")
@@ -176,6 +187,10 @@ def finalize_interrupted(server_dir: Path) -> list:
             continue
         if meta.get("status") == "recording":
             d = meta_path.parent
+            frames = d / "frames.jsonl"
+            if not frames.exists() or frames.stat().st_size == 0:
+                shutil.rmtree(d, ignore_errors=True)   # nothing was recorded in it
+                continue
             meta["status"] = "interrupted"
             meta["end_utc"] = meta.get("end_utc") or datetime.fromtimestamp(
                 meta_path.stat().st_mtime, timezone.utc).isoformat()

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HLL:V Tactical Map</title>
+<title>HLL Maps</title>
 <style>
   :root {
     --bg: #0f1210; --panel: #171b18; --panel-2: #1f2521; --line: #2c342e;
@@ -13,7 +13,25 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body { display: grid; grid-template-columns: 300px 1fr; height: 100vh; overflow: hidden; }
+  body { display: grid; grid-template-rows: auto 1fr; height: 100vh; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 14px; padding: 9px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .nav { display: flex; gap: 4px; }
+  .nav a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 650; font-size: 15px; color: var(--muted); letter-spacing: .02em; }
+  .nav a:hover { color: var(--text); background: var(--panel-2); }
+  .nav a.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+  .app { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+  /* drawing toolbar */
+  #tools { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center;
+    background: rgba(23,27,24,.94); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; max-width: calc(100% - 20px); z-index: 2; }
+  #tools .grp { display: flex; gap: 3px; align-items: center; }
+  #tools .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+  #tools button { padding: 5px 8px; min-width: 32px; font-size: 13px; line-height: 1; }
+  #tools button.on { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+  #tools .sw { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); }
+  #tools .sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); background-clip: padding-box; }
+  #tools .wd { display: inline-block; background: currentColor; border-radius: 3px; width: 14px; vertical-align: middle; }
+  #textIn { position: absolute; display: none; background: rgba(15,18,16,.85); border: 1px dashed var(--accent); color: #fff; font: 600 16px system-ui, sans-serif; padding: 2px 5px; outline: none; min-width: 120px; z-index: 3; }
+  canvas.pen { cursor: crosshair; } canvas.erase { cursor: cell; } canvas.text { cursor: text; }
   aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px; }
   h1 { font-size: 15px; margin: 0 0 12px; letter-spacing: .02em; }
   h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
@@ -45,12 +63,13 @@
   canvas.drag { cursor: grabbing; }
   #tip { position: absolute; pointer-events: none; background: rgba(15,18,16,.95); border: 1px solid var(--line);
     border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; white-space: nowrap; }
-  @media (max-width: 800px) { body { grid-template-columns: 1fr; grid-template-rows: 1fr 320px; } aside { order: 2; border-right: 0; border-top: 1px solid var(--line); } }
+  @media (max-width: 800px) { .app { grid-template-columns: 1fr; grid-template-rows: 1fr 320px; } aside { order: 2; border-right: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
 <body>
+<header><nav class="nav" id="nav"><a href="/">HLL Match Replays</a><a class="on" href="/maps">HLL Maps</a></nav></header>
+<div class="app">
 <aside>
-  <h1>Tactical map</h1>
   <select id="mapSel"></select>
   <div class="note" id="mapNote"></div>
 
@@ -75,14 +94,37 @@
     <label><input type="checkbox" id="tBounds"> Sector lines</label>
   </div>
 
+  <h2>Drawings</h2>
+  <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label></div>
+  <div class="hint" style="margin-top:4px">Use the toolbar on the map. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
+
   <h2>Export</h2>
   <div class="row"><button id="png">Save as PNG</button><button id="link">Copy link</button></div>
   <div class="hint">Click a circle to make it the active strongpoint · click inside a sector to change its owner · scroll to zoom · drag to move · double-click to reset the view.</div>
 </aside>
 <main>
   <canvas id="cv"></canvas>
+  <div id="tools">
+    <div class="grp" id="toolBtns">
+      <button data-t="move" class="on" title="Move the map, pick strongpoints (M)">✋</button>
+      <button data-t="pen" title="Free drawing (P)">✏️</button>
+      <button data-t="line" title="Straight line (L)">╱</button>
+      <button data-t="arrow" title="Arrow (A)">➜</button>
+      <button data-t="circle" title="Circle (C)">◯</button>
+      <button data-t="text" title="Text (T)">T</button>
+      <button data-t="erase" title="Eraser: click a drawing to delete it (E)">⌫</button>
+    </div>
+    <span class="sep"></span>
+    <div class="grp" id="swatches"></div>
+    <span class="sep"></span>
+    <div class="grp" id="widths"></div>
+    <span class="sep"></span>
+    <div class="grp"><button id="undo" title="Undo (Ctrl+Z)">↶</button><button id="clear" title="Delete all drawings on this map">🗑</button></div>
+  </div>
+  <input id="textIn" placeholder="Type, then Enter">
   <div id="tip"></div>
 </main>
+</div>
 
 <script>
 const DATA = /*__TACMAP__*/null;
@@ -208,6 +250,8 @@ function draw(c, W, H, forExport) {
     c.beginPath(); c.moveTo(x - 6 * z, y - 3 * z); c.lineTo(x, y + 3 * z); c.lineTo(x + 6 * z, y - 3 * z); c.lineTo(x + 6 * z, y - 0.5 * z); c.lineTo(x, y + 5.5 * z); c.lineTo(x - 6 * z, y - 0.5 * z); c.closePath(); c.fill();
     if ($('tNames').checked) label(c, x, y - Math.max(r * 0.25, 16 * z), p.name, state, ownerColor(st.owner[si]), z, false);
   });
+
+  if ($('tDraw').checked) { for (const sh of shapes()) drawShape(c, sh); if (cur) drawShape(c, cur); }
 }
 
 function label(c, x, y, text, icon, underline, z, faint) {
@@ -279,8 +323,12 @@ function hit(sx, sy) {
   return null;
 }
 let drag = null;
-cv.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: false }; cv.classList.add('drag'); });
+cv.addEventListener('mousedown', e => {
+  // drawing tools use the left button; right (or middle) button always moves the map
+  if (pen.tool !== 'move' && e.button === 0) { startDraw(e); return; }
+  drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: e.button !== 0 }; cv.classList.add('drag'); });
 window.addEventListener('mouseup', e => {
+  if (cur) { endDraw(); return; }
   if (drag && !drag.moved) {
     const r = cv.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top);
     if (h && h.j !== undefined && h.j !== st.active[h.si]) st.active[h.si] = h.j;
@@ -290,6 +338,7 @@ window.addEventListener('mouseup', e => {
   drag = null; cv.classList.remove('drag');
 });
 window.addEventListener('mousemove', e => {
+  if (cur) { moveDraw(e); return; }
   if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     view.ox = drag.ox + dx; view.oy = drag.oy + dy; render(); return; }
   const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('tip');
@@ -321,7 +370,7 @@ function gain(team) {
 $('usGain').onclick = () => gain('U'); $('nvaGain').onclick = () => gain('A');
 $('startPos').onclick = () => { setScore(2, 2); panel(); render(); };
 $('randomize').onclick = () => { st.active = M.sectors.map(s => Math.floor(Math.random() * s.strongpoints.length)); panel(); render(); };
-['tTint', 'tNames', 'tCircles', 'tOthers', 'tBounds'].forEach(id => $(id).onchange = render);
+['tTint', 'tNames', 'tCircles', 'tOthers', 'tBounds', 'tDraw'].forEach(id => $(id).onchange = render);
 $('png').onclick = () => {
   // export the whole map at the image's native resolution
   const W = img.naturalWidth, H = img.naturalHeight, saved = { ...view };
@@ -338,6 +387,127 @@ $('link').onclick = async () => {
   setTimeout(() => $('link').textContent = 'Copy link', 2000);
 };
 
+// ---------- drawings ----------
+// Shapes are stored in world coordinates (cm), so they stay in place when zooming.
+// Widths and text sizes are in cm too: they scale with the map like ink on paper.
+const COLORS = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#0a84ff', '#bf5af2', '#ffffff', '#111111'];
+const WIDTHS = [{ k: 'S', px: 2 }, { k: 'M', px: 4 }, { k: 'L', px: 8 }];
+const pen = { tool: 'move', color: COLORS[0], w: 1 };
+let DRAW = {};          // map id -> list of shapes
+let cur = null;         // shape being drawn
+const drawKey = 'hll-maps-drawings-v1';
+try { DRAW = JSON.parse(localStorage.getItem(drawKey) || '{}') || {}; } catch { DRAW = {}; }
+const shapes = () => (M && DRAW[M.id]) || [];
+function saveDrawings() { try { localStorage.setItem(drawKey, JSON.stringify(DRAW)); } catch {} }
+const cmPerPx = () => 1 / pxPerCm();
+
+function drawShape(c, sh) {
+  const ppc = pxPerCm(), lw = Math.max(1, sh.w * ppc);
+  c.save(); c.strokeStyle = sh.c; c.fillStyle = sh.c; c.lineWidth = lw; c.lineCap = 'round'; c.lineJoin = 'round';
+  // dark halo so light colours stay readable on the map
+  const halo = sh.c === '#111111' ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)';
+  if (sh.t === 'text') {
+    const [x, y] = W2S(sh.p[0][0], sh.p[0][1]), fs = Math.max(8, sh.w * 4.5 * ppc);
+    c.font = `700 ${fs}px system-ui, sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.lineWidth = Math.max(2, fs / 6); c.strokeStyle = halo; c.strokeText(sh.text, x, y); c.fillText(sh.text, x, y);
+    c.restore(); return;
+  }
+  const P = sh.p.map(q => W2S(q[0], q[1]));
+  const path = () => {
+    c.beginPath();
+    if (sh.t === 'circle') { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); c.arc(P[0][0], P[0][1], r, 0, 7); return; }
+    P.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
+    if (sh.t === 'arrow' && P.length > 1) {
+      const a = P[P.length - 2], b = P[P.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = Math.max(10, lw * 4);
+      c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang - 0.45), b[1] - h * Math.sin(ang - 0.45));
+      c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45));
+    }
+  };
+  path(); c.strokeStyle = halo; c.lineWidth = lw + 2; c.stroke();
+  path(); c.strokeStyle = sh.c; c.lineWidth = lw; c.stroke();
+  c.restore();
+}
+function distToShape(sh, wx, wy) {   // in cm
+  if (sh.t === 'text') return Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy) - sh.w * 4.5 * sh.text.length * 0.3;
+  if (sh.t === 'circle') { const r = Math.hypot(sh.p[1][0] - sh.p[0][0], sh.p[1][1] - sh.p[0][1]); return Math.abs(Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy) - r); }
+  let best = Infinity;
+  for (let i = 0; i < sh.p.length; i++) {
+    const a = sh.p[i], b = sh.p[Math.min(i + 1, sh.p.length - 1)], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+    const k = L ? Math.max(0, Math.min(1, ((wx - a[0]) * dx + (wy - a[1]) * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(a[0] + k * dx - wx, a[1] + k * dy - wy));
+  }
+  return best;
+}
+function setTool(t) {
+  pen.tool = t; commitText();
+  $('toolBtns').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  cv.classList.toggle('pen', ['pen', 'line', 'arrow', 'circle'].includes(t));
+  cv.classList.toggle('erase', t === 'erase'); cv.classList.toggle('text', t === 'text');
+  if (t !== 'move' && !$('tDraw').checked) { $('tDraw').checked = true; render(); }
+}
+function addShape(sh) { (DRAW[M.id] = DRAW[M.id] || []).push(sh); saveDrawings(); render(); }
+let textAt = null;
+function commitText() {
+  const inp = $('textIn'); if (inp.style.display !== 'block') return;
+  const v = inp.value.trim(); inp.style.display = 'none'; inp.value = '';
+  if (v && textAt) addShape({ t: 'text', c: pen.color, w: WIDTHS[pen.w].px * 1.6 * textAt.cpp, p: [textAt.w], text: v });
+  textAt = null;
+}
+function startDraw(e) {
+  const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, w = S2W(sx, sy);
+  if (pen.tool === 'erase') {
+    const list = shapes(); let bi = -1, bd = 10 * cmPerPx();
+    list.forEach((sh, i) => { const d = distToShape(sh, w[0], w[1]); if (d < bd) { bd = d; bi = i; } });
+    if (bi >= 0) { list.splice(bi, 1); saveDrawings(); render(); }
+    return true;
+  }
+  if (pen.tool === 'text') {
+    commitText(); const inp = $('textIn');
+    textAt = { w, cpp: cmPerPx() }; inp.style.left = sx + 'px'; inp.style.top = (sy - 14) + 'px'; inp.style.color = pen.color;
+    inp.style.display = 'block'; e.preventDefault(); inp.focus(); return true;
+  }
+  cur = { t: pen.tool, c: pen.color, w: WIDTHS[pen.w].px * cmPerPx(), p: [w, w] };
+  return true;
+}
+function moveDraw(e) {
+  if (!cur) return;
+  const r = cv.getBoundingClientRect(), w = S2W(e.clientX - r.left, e.clientY - r.top);
+  if (cur.t === 'pen') { const last = cur.p[cur.p.length - 1]; if (Math.hypot(w[0] - last[0], w[1] - last[1]) > 2 * cmPerPx()) cur.p.push(w); }
+  else cur.p[1] = w;
+  render();
+}
+function endDraw() {
+  if (!cur) return; const sh = cur; cur = null;
+  const a = sh.p[0], b = sh.p[sh.p.length - 1];
+  if (sh.p.length > 2 || Math.hypot(b[0] - a[0], b[1] - a[1]) > 4 * cmPerPx()) {
+    if (sh.t === 'pen') sh.p = sh.p.map(q => [Math.round(q[0]), Math.round(q[1])]);
+    addShape(sh);
+  } else render();
+}
+$('toolBtns').querySelectorAll('button').forEach(b => b.onclick = () => setTool(b.dataset.t));
+$('swatches').innerHTML = COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
+$('widths').innerHTML = WIDTHS.map((w, i) => `<button data-w="${i}" title="Thickness ${w.k}"><span class="wd" style="height:${w.px + 1}px"></span></button>`).join('');
+function markPen() {
+  $('swatches').querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === pen.color));
+  $('widths').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.w === pen.w));
+}
+$('swatches').querySelectorAll('.sw').forEach(b => b.onclick = () => { pen.color = b.dataset.c; markPen(); if (pen.tool === 'move') setTool('pen'); });
+$('widths').querySelectorAll('button').forEach(b => b.onclick = () => { pen.w = +b.dataset.w; markPen(); });
+markPen();
+$('undo').onclick = () => { const l = shapes(); if (l.length) { l.pop(); saveDrawings(); render(); } };
+$('clear').onclick = () => { if (!shapes().length) return; if (confirm('Delete all drawings on this map?')) { DRAW[M.id] = []; saveDrawings(); render(); } };
+$('textIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') commitText(); if (e.key === 'Escape') { $('textIn').value = ''; commitText(); } });
+$('textIn').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('textIn')) commitText(); }, 150));
+cv.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = { m: 'move', p: 'pen', l: 'line', a: 'arrow', c: 'circle', t: 'text', e: 'erase' }[e.key.toLowerCase()];
+  if (t) setTool(t);
+  if (e.key === 'Escape') { cur = null; setTool('move'); render(); }
+});
+
 // ---------- shareable state in the URL ----------
 function stateHash() { return `#map=${st.map}&sp=${st.active.join('')}&own=${st.owner.join('')}`; }
 // Some previews (sandboxed frames) refuse history changes: then the state simply isn't kept in the address
@@ -353,6 +523,7 @@ function readHash() {
 }
 
 // ---------- start ----------
+if (!location.protocol.startsWith('http')) $('nav').innerHTML = '<a class="on">HLL Maps</a>';
 if (!DATA) { document.body.innerHTML = '<p style="padding:24px">No map data. Build with: python recorder/tools/build_tacmap.py</p>'; }
 else {
   $('mapSel').innerHTML = DATA.maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');

@@ -1020,10 +1020,10 @@
     "strongpoints": [
      {
       "name": "Fortified Bridge",
-      "x": -68043.22,
-      "y": -39128.582,
+      "x": -72110,
+      "y": -32490,
       "z": 1392.4828,
-      "r": 5000.0,
+      "r": 6340,
       "zone": [
        [
         -100000.0,
@@ -1033,14 +1033,17 @@
         -60000.0,
         -20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -68043.22,
+      "y_hllrcon": -39128.582,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "US Radio Relay",
-      "x": -70020.0,
-      "y": -1705.0,
+      "x": -71270,
+      "y": 1980,
       "z": 1026.4702,
-      "r": 6000.0,
+      "r": 6520,
       "zone": [
        [
         -100000.0,
@@ -1050,14 +1053,17 @@
         -60000.0,
         20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -70020.0,
+      "y_hllrcon": -1705.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
-      "name": "Route To ARVN Base",
-      "x": -71775.0,
-      "y": 32670.0,
+      "name": "Route to ARVN Base",
+      "x": -68700,
+      "y": 39350,
       "z": -173.39989,
-      "r": 6000.0,
+      "r": 5330,
       "zone": [
        [
         -100000.0,
@@ -1067,7 +1073,10 @@
         -60000.0,
         60000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -71775.0,
+      "y_hllrcon": 32670.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      }
     ]
    },
@@ -1085,10 +1094,10 @@
     "strongpoints": [
      {
       "name": "Deserted Farmland",
-      "x": -40310.0,
-      "y": -43110.0,
+      "x": -39640,
+      "y": -39120,
       "z": 1803.5828,
-      "r": 6500.0,
+      "r": 6650,
       "zone": [
        [
         -60000.0,
@@ -1098,14 +1107,17 @@
         -20000.0,
         -20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -40310.0,
+      "y_hllrcon": -43110.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Med Evac Station",
-      "x": -39905.0,
-      "y": -3540.0,
+      "x": -40170,
+      "y": 3770,
       "z": 503.11826,
-      "r": 6000.0,
+      "r": 6210,
       "zone": [
        [
         -60000.0,
@@ -1115,14 +1127,17 @@
         -20000.0,
         20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -39905.0,
+      "y_hllrcon": -3540.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Airborne Camp",
-      "x": -38830.0,
-      "y": 38805.0,
+      "x": -41190,
+      "y": 43720,
       "z": 21.162066,
-      "r": 6000.0,
+      "r": 6790,
       "zone": [
        [
         -60000.0,
@@ -1132,7 +1147,10 @@
         -20000.0,
         60000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -38830.0,
+      "y_hllrcon": 38805.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      }
     ]
    },
@@ -1150,10 +1168,10 @@
     "strongpoints": [
      {
       "name": "Patrol Boat Docks",
-      "x": -100.0,
-      "y": -44230.0,
+      "x": 1000,
+      "y": -32660,
       "z": 377.497,
-      "r": 7000.0,
+      "r": 7110,
       "zone": [
        [
         -20000.0,
@@ -1163,14 +1181,17 @@
         20000.0,
         -20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": -100.0,
+      "y_hllrcon": -44230.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Special Forces Camp",
-      "x": 335.0,
-      "y": -1875.0,
+      "x": 300,
+      "y": 2100,
       "z": 298.74045,
-      "r": 7000.0,
+      "r": 7160,
       "zone": [
        [
         -20000.0,
@@ -1180,14 +1201,17 @@
         20000.0,
         20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 335.0,
+      "y_hllrcon": -1875.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Shooting Range",
-      "x": 945.0,
-      "y": 32910.0,
+      "x": -150,
+      "y": 44450,
       "z": -244.6939,
-      "r": 7000.0,
+      "r": 7070,
       "zone": [
        [
         -20000.0,
@@ -1197,7 +1221,10 @@
         20000.0,
         60000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 945.0,
+      "y_hllrcon": 32910.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      }
     ]
    },
@@ -1215,10 +1242,10 @@
     "strongpoints": [
      {
       "name": "River Lookout",
-      "x": 41746.785,
-      "y": -30439.621,
+      "x": 40180,
+      "y": -34220,
       "z": 854.2748,
-      "r": 7000.0,
+      "r": 6160,
       "zone": [
        [
         20000.0,
@@ -1228,14 +1255,17 @@
         60000.0,
         -20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 41746.785,
+      "y_hllrcon": -30439.621,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Ammo Dump",
-      "x": 41205.0,
-      "y": -2090.0,
+      "x": 41370,
+      "y": 2230,
       "z": -129.77422,
-      "r": 6000.0,
+      "r": 6130,
       "zone": [
        [
         20000.0,
@@ -1245,14 +1275,17 @@
         60000.0,
         20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 41205.0,
+      "y_hllrcon": -2090.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "C130 Wreckage",
-      "x": 40025.0,
-      "y": 34350.0,
+      "x": 41960,
+      "y": 30630,
       "z": -682.5037,
-      "r": 6000.0,
+      "r": 7240,
       "zone": [
        [
         20000.0,
@@ -1262,7 +1295,10 @@
         60000.0,
         60000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 40025.0,
+      "y_hllrcon": 34350.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      }
     ]
    },
@@ -1280,10 +1316,10 @@
     "strongpoints": [
      {
       "name": "NVA Boat Landing",
-      "x": 69745.0,
-      "y": -29805.0,
+      "x": 68400,
+      "y": -33380,
       "z": 1177.6472,
-      "r": 5500.0,
+      "r": 5750,
       "zone": [
        [
         60000.0,
@@ -1293,14 +1329,17 @@
         100000.0,
         -20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 69745.0,
+      "y_hllrcon": -29805.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Abandoned Dwelling",
-      "x": 70690.0,
-      "y": -735.0,
+      "x": 71140,
+      "y": 890,
       "z": 145.62274,
-      "r": 5500.0,
+      "r": 5750,
       "zone": [
        [
         60000.0,
@@ -1310,14 +1349,17 @@
         100000.0,
         20000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 70690.0,
+      "y_hllrcon": -735.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      },
      {
       "name": "Terminal",
-      "x": 67865.0,
-      "y": 33595.0,
+      "x": 70430,
+      "y": 29840,
       "z": -237.5059,
-      "r": 5500.0,
+      "r": 5730,
       "zone": [
        [
         60000.0,
@@ -1327,13 +1369,17 @@
         100000.0,
         60000.0
        ]
-      ]
+      ],
+      "x_hllrcon": 67865.0,
+      "y_hllrcon": 33595.0,
+      "source": "in-game screenshots, circle edge fit (2026-10-14)"
      }
     ]
    }
   ],
-  "names_status": "swapped, confirmed by match data",
-  "us_side": "left to right"
+  "names_status": "verified in game (screenshots 2026-10-14)",
+  "us_side": "left to right",
+  "positions_status": "measured in game, +/- 2 m"
  },
  "wdeve": {
   "name": "Cam Ranh Port",
