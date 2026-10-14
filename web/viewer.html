@@ -301,6 +301,7 @@ function draw() {
   const own = ownersAt(t);
   if (opts.sectors && own) drawSectors(own);
   ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(0, 0, W, H);
+  gridLabels(ctx, scr, IW / (WORLD.x1 - WORLD.x0) * view.s, MAPD.grid_baked ? WORLD : { x0: -E, x1: E, ytop: E, ybot: -E });
   if (opts.points) drawStrongpoints(own);
   if (own) { $('sc-us').textContent = own.filter(o => o === 'U').length; $('sc-nva').textContent = own.filter(o => o === 'A').length; }
 
@@ -371,7 +372,8 @@ function drawStrongpoints(own) {
     }
     const p = s.strongpoints[active[si]], [x, y] = scr(p.x, p.y), r = p.r * ppc;
     const o = own ? own[si] : 'N', state = own ? sectorState(si, own) : null;
-    if (state !== 'lock') { ctx.fillStyle = 'rgba(255,248,225,0.22)'; ctx.strokeStyle = 'rgba(255,248,225,0.6)'; ctx.lineWidth = 1.5;
+    { const locked = state === 'lock';   // locked points are shown too, a little lighter
+      ctx.fillStyle = locked ? 'rgba(255,248,225,0.13)' : 'rgba(255,248,225,0.22)'; ctx.strokeStyle = locked ? 'rgba(255,248,225,0.45)' : 'rgba(255,248,225,0.6)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); }
     ctx.fillStyle = ownerColor(o);
     ctx.beginPath(); ctx.moveTo(x - 6 * z, y - 3 * z); ctx.lineTo(x, y + 3 * z); ctx.lineTo(x + 6 * z, y - 3 * z); ctx.lineTo(x + 6 * z, y - 0.5 * z); ctx.lineTo(x, y + 5.5 * z); ctx.lineTo(x - 6 * z, y - 0.5 * z); ctx.closePath(); ctx.fill();
@@ -392,9 +394,23 @@ function drawGrid() {   // only for maps without an in-game base (where the grid
     let a = scr(v, E), b = scr(v, -E); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     a = scr(-E, v); b = scr(E, v); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   }
-  ctx.font = `700 ${11 * z}px system-ui`; ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(235,235,235,.75)';
-  for (let c = 0; c < 10; c++) for (let r = 0; r < 10; r++) { const [x, y] = scr(-E + c * step, E - r * step); ctx.fillText('ABCDEFGHIJ'[c] + (r + 1), x + 4 * z, y + 3 * z); }
 }
+// Grid labels (A3, B4...) drawn sharp at any zoom, in the in-game style:
+// top-left of each 200 m square, about 20 m tall, light grey with a dark halo.
+function gridLabels(c, W2S_, ppc, bounds) {
+  const fs = Math.max(10, 19 * 100 * ppc);   // 19 m tall like in game, never smaller than 10 px
+  c.save(); c.font = `800 ${fs}px "Segoe UI", system-ui, sans-serif`; c.textBaseline = 'top'; c.textAlign = 'left';
+  c.lineJoin = 'round'; c.lineWidth = Math.max(2, fs / 5);
+  for (let col = 0; col < 10; col++) for (let row = 0; row < 10; row++) {
+    const x = -100000 + col * 20000, y = 100000 - row * 20000;
+    if (x < bounds.x0 || x >= bounds.x1 || y > bounds.ytop || y <= bounds.ybot) continue;
+    const [sx, sy] = W2S_(x, y), t = 'ABCDEFGHIJ'[col] + (row + 1), px = sx + Math.max(3, 6 * 100 * ppc), py = sy + Math.max(2, 4 * 100 * ppc);
+    c.strokeStyle = 'rgba(20,22,18,.55)'; c.strokeText(t, px, py);
+    c.fillStyle = 'rgba(236,234,226,.92)'; c.fillText(t, px, py);
+  }
+  c.restore();
+}
+
 
 // Side panel: the active strongpoint of each sector (found from where players fought; can be changed)
 function renderStrongpoints() {

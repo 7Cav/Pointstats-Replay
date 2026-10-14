@@ -30,6 +30,17 @@
   #tools .sw { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); }
   #tools .sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); background-clip: padding-box; }
   #tools .wd { display: inline-block; background: currentColor; border-radius: 3px; width: 14px; vertical-align: middle; }
+  #iconPanel { position: absolute; display: none; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; width: min(520px, calc(100vw - 340px));
+    max-height: 60vh; overflow-y: auto; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  #iconPanel.open { display: block; }
+  #iconPanel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 6px 0 5px; font-weight: 600; }
+  #iconPanel .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 4px; }
+  #iconPanel .ic { display: grid; place-items: center; gap: 3px; height: 62px; padding: 4px 2px; background: #2a312b; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+  #iconPanel .ic:hover { border-color: #5a675d; }
+  #iconPanel .ic.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  #iconPanel .ic img { image-rendering: pixelated; max-width: 44px; max-height: 32px; }
+  #iconPanel .ic span { font-size: 9.5px; line-height: 1.1; color: var(--muted); text-align: center; }
+  #iconPanel .ichint { color: var(--faint); font-size: 11px; margin-top: 6px; }
   #textIn { position: absolute; display: none; background: rgba(15,18,16,.85); border: 1px dashed var(--accent); color: #fff; font: 600 16px system-ui, sans-serif; padding: 2px 5px; outline: none; min-width: 120px; z-index: 3; }
   canvas.pen { cursor: crosshair; } canvas.erase { cursor: cell; } canvas.text { cursor: text; }
   aside { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding: 14px; }
@@ -96,7 +107,7 @@
 
   <h2>Drawings</h2>
   <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label></div>
-  <div class="hint" style="margin-top:4px">Use the toolbar on the map. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
+  <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets; in ✋ mode, drag a placed asset to move it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
 
   <h2>Export</h2>
   <div class="row"><button id="png">Save as PNG</button><button id="link">Copy link</button></div>
@@ -112,6 +123,7 @@
       <button data-t="arrow" title="Arrow (A)">➜</button>
       <button data-t="circle" title="Circle (C)">◯</button>
       <button data-t="text" title="Text (T)">T</button>
+      <button data-t="icon" id="iconBtn" title="Place an asset: garrison, outpost, tank… (I)">🚩</button>
       <button data-t="erase" title="Eraser: click a drawing to delete it (E)">⌫</button>
     </div>
     <span class="sep"></span>
@@ -120,6 +132,7 @@
     <div class="grp" id="widths"></div>
     <span class="sep"></span>
     <div class="grp"><button id="undo" title="Undo (Ctrl+Z)">↶</button><button id="clear" title="Delete all drawings on this map">🗑</button></div>
+    <div id="iconPanel"></div>
   </div>
   <input id="textIn" placeholder="Type, then Enter">
   <div id="tip"></div>
@@ -185,8 +198,9 @@ const pxPerCm = () => img.naturalWidth / (M.world.x1 - M.world.x0) * view.s;
 
 function fit() {
   const r = cv.getBoundingClientRect();
-  const s = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
-  view.s = s; view.ox = (r.width - img.naturalWidth * s) / 2; view.oy = (r.height - img.naturalHeight * s) / 2;
+  const top = $('tools').offsetHeight + 16;   // keep the top row clear of the drawing toolbar
+  const s = Math.min(r.width / img.naturalWidth, (r.height - top) / img.naturalHeight);
+  view.s = s; view.ox = (r.width - img.naturalWidth * s) / 2; view.oy = top + (r.height - top - img.naturalHeight * s) / 2;
 }
 function resize() { DPR = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * DPR; cv.height = r.height * DPR; render(); }
 
@@ -228,6 +242,8 @@ function draw(c, W, H, forExport) {
     c.setLineDash([]);
   });
 
+  gridLabels(c, W2S, ppc, M.grid_baked ? M.world : { x0: -100000, x1: 100000, ytop: 100000, ybot: -100000 });
+
   // other possible strongpoints (faint)
   if ($('tOthers').checked) M.sectors.forEach((s, si) => s.strongpoints.forEach((p, k) => {
     if (k === st.active[si]) return;
@@ -241,8 +257,11 @@ function draw(c, W, H, forExport) {
   M.sectors.forEach((s, si) => {
     const p = s.strongpoints[st.active[si]]; if (!p) return;
     const [x, y] = W2S(p.x, p.y), r = p.r * ppc, state = sectorState(si);
-    if ($('tCircles').checked && state !== 'lock') {
-      c.fillStyle = 'rgba(255,248,225,0.30)'; c.strokeStyle = 'rgba(255,248,225,0.55)'; c.lineWidth = 1.5;
+    if ($('tCircles').checked) {
+      // locked points (can't be captured right now) are shown too, a little lighter
+      const locked = state === 'lock';
+      c.fillStyle = locked ? 'rgba(255,248,225,0.18)' : 'rgba(255,248,225,0.30)';
+      c.strokeStyle = locked ? 'rgba(255,248,225,0.45)' : 'rgba(255,248,225,0.55)'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
     }
     // chevron marker at the point
@@ -273,13 +292,23 @@ function drawGrid(c, z) {
     let [a, b] = [W2S(v, 100000), W2S(v, -100000)]; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
     [a, b] = [W2S(-100000, v), W2S(100000, v)]; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
   }
-  c.font = `700 ${12 * z}px system-ui, sans-serif`; c.textBaseline = 'top'; c.textAlign = 'left';
-  for (let col = 0; col < 10; col++) for (let row = 0; row < 10; row++) {
-    const [x, y] = W2S(-100000 + col * step, 100000 - row * step);
-    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillText('ABCDEFGHIJ'[col] + (row + 1), x + 5 * z, y + 4 * z);
-    c.fillStyle = 'rgba(235,235,235,.85)'; c.fillText('ABCDEFGHIJ'[col] + (row + 1), x + 4 * z, y + 3 * z);
-  }
 }
+// Grid labels (A3, B4...) drawn sharp at any zoom, in the in-game style:
+// top-left of each 200 m square, about 20 m tall, light grey with a dark halo.
+function gridLabels(c, W2S_, ppc, bounds) {
+  const fs = Math.max(10, 19 * 100 * ppc);   // 19 m tall like in game, never smaller than 10 px
+  c.save(); c.font = `800 ${fs}px "Segoe UI", system-ui, sans-serif`; c.textBaseline = 'top'; c.textAlign = 'left';
+  c.lineJoin = 'round'; c.lineWidth = Math.max(2, fs / 5);
+  for (let col = 0; col < 10; col++) for (let row = 0; row < 10; row++) {
+    const x = -100000 + col * 20000, y = 100000 - row * 20000;
+    if (x < bounds.x0 || x >= bounds.x1 || y > bounds.ytop || y <= bounds.ybot) continue;
+    const [sx, sy] = W2S_(x, y), t = 'ABCDEFGHIJ'[col] + (row + 1), px = sx + Math.max(3, 6 * 100 * ppc), py = sy + Math.max(2, 4 * 100 * ppc);
+    c.strokeStyle = 'rgba(20,22,18,.55)'; c.strokeText(t, px, py);
+    c.fillStyle = 'rgba(236,234,226,.92)'; c.fillText(t, px, py);
+  }
+  c.restore();
+}
+
 
 function render() {
   const W = cv.width / DPR, H = cv.height / DPR;
@@ -326,9 +355,16 @@ let drag = null;
 cv.addEventListener('mousedown', e => {
   // drawing tools use the left button; right (or middle) button always moves the map
   if (pen.tool !== 'move' && e.button === 0) { startDraw(e); return; }
+  if (e.button === 0 && $('tDraw').checked) {   // grab a placed asset
+    const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, list = shapes();
+    for (let i = list.length - 1; i >= 0; i--) { const b = list[i].t === 'icon' && iconBox(list[i]);
+      if (b && sx >= b.x - 3 && sx <= b.x + b.w + 3 && sy >= b.y - 3 && sy <= b.y + b.h + 3) { iconDrag = list[i]; cv.classList.add('drag'); return; } }
+  }
   drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: e.button !== 0 }; cv.classList.add('drag'); });
+let iconDrag = null;
 window.addEventListener('mouseup', e => {
   if (cur) { endDraw(); return; }
+  if (iconDrag) { iconDrag = null; cv.classList.remove('drag'); saveDrawings(); return; }
   if (drag && !drag.moved) {
     const r = cv.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top);
     if (h && h.j !== undefined && h.j !== st.active[h.si]) st.active[h.si] = h.j;
@@ -339,6 +375,8 @@ window.addEventListener('mouseup', e => {
 });
 window.addEventListener('mousemove', e => {
   if (cur) { moveDraw(e); return; }
+  if (iconDrag) { const r = cv.getBoundingClientRect(), w = S2W(e.clientX - r.left, e.clientY - r.top);
+    iconDrag.p = [[Math.round(w[0]), Math.round(w[1])]]; render(); return; }
   if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     view.ox = drag.ox + dx; view.oy = drag.oy + dy; render(); return; }
   const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('tip');
@@ -347,7 +385,9 @@ window.addEventListener('mousemove', e => {
   const col = Math.floor((wx + 100000) / 20000), row = Math.floor((100000 - wy) / 20000);
   const grid = col >= 0 && col < 10 && row >= 0 && row < 10 ? 'ABCDEFGHIJ'[col] + (row + 1) : '';
   let html = grid ? `<b>${grid}</b>` : '';
-  if (h && h.p) html += ` · ${esc(h.p.name)}${h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
+  const iconHover = $('tDraw').checked && shapes().slice().reverse().find(sh => { const b = sh.t === 'icon' && iconBox(sh); return b && mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h; });
+  if (iconHover) html += ` · ${esc(ICONS[iconHover.id].label)}`;
+  else if (h && h.p) html += ` · ${esc(h.p.name)}${h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
   else if (h) html += ` · sector ${usOrder(M).indexOf(h.si) + 1} — click to change owner`;
   tip.innerHTML = html; tip.style.display = html ? 'block' : 'none'; tip.style.left = (mx + 14) + 'px'; tip.style.top = (my + 12) + 'px';
 });
@@ -387,6 +427,17 @@ $('link').onclick = async () => {
   setTimeout(() => $('link').textContent = 'Copy link', 2000);
 };
 
+// ---------- asset icons ----------
+const ICONS = {};
+for (const ic of (DATA && DATA.icons) || []) { const im = new Image(); im.onload = () => render(); im.src = ic.src; ICONS[ic.id] = { ...ic, img: im }; }
+let iconSel = null;
+function iconScale() { return Math.max(0.55, Math.min(1, view.s * img.naturalWidth / 2600)); }   // small, like the in-game map markers
+function iconBox(sh) {   // screen rectangle of a placed icon
+  const ic = ICONS[sh.id]; if (!ic || !ic.img.naturalWidth) return null;
+  const k = iconScale(), w = ic.img.naturalWidth * k, h = ic.img.naturalHeight * k, [x, y] = W2S(sh.p[0][0], sh.p[0][1]);
+  return { x: x - w / 2, y: y - h / 2, w, h };
+}
+
 // ---------- drawings ----------
 // Shapes are stored in world coordinates (cm), so they stay in place when zooming.
 // Widths and text sizes are in cm too: they scale with the map like ink on paper.
@@ -406,6 +457,14 @@ function drawShape(c, sh) {
   c.save(); c.strokeStyle = sh.c; c.fillStyle = sh.c; c.lineWidth = lw; c.lineCap = 'round'; c.lineJoin = 'round';
   // dark halo so light colours stay readable on the map
   const halo = sh.c === '#111111' ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)';
+  if (sh.t === 'icon') {
+    const b = iconBox(sh); if (!b) { c.restore(); return; }
+    // no background: only a thin dark edge so the icon stays readable on any sector colour
+    c.imageSmoothingEnabled = iconScale() < 1; c.imageSmoothingQuality = 'high';
+    c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 1.5;
+    c.drawImage(ICONS[sh.id].img, b.x, b.y, b.w, b.h);
+    c.restore(); return;
+  }
   if (sh.t === 'text') {
     const [x, y] = W2S(sh.p[0][0], sh.p[0][1]), fs = Math.max(8, sh.w * 4.5 * ppc);
     c.font = `700 ${fs}px system-ui, sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
@@ -428,6 +487,8 @@ function drawShape(c, sh) {
   c.restore();
 }
 function distToShape(sh, wx, wy) {   // in cm
+  if (sh.t === 'icon') { const b = iconBox(sh); if (!b) return Infinity; const [sx, sy] = W2S(wx, wy);
+    const dx = Math.max(b.x - sx, 0, sx - b.x - b.w), dy = Math.max(b.y - sy, 0, sy - b.y - b.h); return Math.hypot(dx, dy) * cmPerPx(); }
   if (sh.t === 'text') return Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy) - sh.w * 4.5 * sh.text.length * 0.3;
   if (sh.t === 'circle') { const r = Math.hypot(sh.p[1][0] - sh.p[0][0], sh.p[1][1] - sh.p[0][1]); return Math.abs(Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy) - r); }
   let best = Infinity;
@@ -443,6 +504,8 @@ function setTool(t) {
   $('toolBtns').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   cv.classList.toggle('pen', ['pen', 'line', 'arrow', 'circle'].includes(t));
   cv.classList.toggle('erase', t === 'erase'); cv.classList.toggle('text', t === 'text');
+  cv.classList.toggle('pen', ['pen', 'line', 'arrow', 'circle', 'icon'].includes(t));
+  $('iconPanel').classList.toggle('open', t === 'icon' && !iconSel);
   if (t !== 'move' && !$('tDraw').checked) { $('tDraw').checked = true; render(); }
 }
 function addShape(sh) { (DRAW[M.id] = DRAW[M.id] || []).push(sh); saveDrawings(); render(); }
@@ -466,6 +529,10 @@ function startDraw(e) {
     textAt = { w, cpp: cmPerPx() }; inp.style.left = sx + 'px'; inp.style.top = (sy - 14) + 'px'; inp.style.color = pen.color;
     inp.style.display = 'block'; e.preventDefault(); inp.focus(); return true;
   }
+  if (pen.tool === 'icon') {
+    if (!iconSel) { $('iconPanel').classList.add('open'); return true; }
+    addShape({ t: 'icon', id: iconSel, p: [[Math.round(w[0]), Math.round(w[1])]] }); return true;
+  }
   cur = { t: pen.tool, c: pen.color, w: WIDTHS[pen.w].px * cmPerPx(), p: [w, w] };
   return true;
 }
@@ -484,7 +551,22 @@ function endDraw() {
     addShape(sh);
   } else render();
 }
-$('toolBtns').querySelectorAll('button').forEach(b => b.onclick = () => setTool(b.dataset.t));
+$('toolBtns').querySelectorAll('button').forEach(b => b.onclick = () => {
+  if (b.dataset.t === 'icon' && pen.tool === 'icon') { $('iconPanel').classList.toggle('open'); return; }   // second click: show / hide the list
+  setTool(b.dataset.t);
+});
+(function buildIconPanel() {
+  const groups = {};
+  for (const ic of Object.values(ICONS)) (groups[ic.group] = groups[ic.group] || []).push(ic);
+  $('iconPanel').innerHTML = Object.entries(groups).map(([g, list]) => `<h3>${esc(g)}</h3><div class="icons">` +
+    list.map(ic => `<div class="ic" data-id="${ic.id}" title="${esc(ic.label)}"><img src="${ic.src}" alt=""><span>${esc(ic.label)}</span></div>`).join('') + '</div>').join('') +
+    '<div class="ichint">Pick an asset, then click on the map (several times to place several). ✋ mode: drag an asset to move it. ⌫: click it to remove it.</div>';
+  $('iconPanel').querySelectorAll('.ic').forEach(el => el.onclick = () => {
+    iconSel = el.dataset.id; $('iconPanel').querySelectorAll('.ic').forEach(x => x.classList.toggle('on', x === el));
+    $('iconBtn').innerHTML = `<img src="${ICONS[iconSel].src}" alt="" style="image-rendering:pixelated;height:16px;vertical-align:middle">`;
+    $('iconPanel').classList.remove('open'); if (pen.tool !== 'icon') setTool('icon');
+  });
+})();
 $('swatches').innerHTML = COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
 $('widths').innerHTML = WIDTHS.map((w, i) => `<button data-w="${i}" title="Thickness ${w.k}"><span class="wd" style="height:${w.px + 1}px"></span></button>`).join('');
 function markPen() {
@@ -503,7 +585,7 @@ window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const t = { m: 'move', p: 'pen', l: 'line', a: 'arrow', c: 'circle', t: 'text', e: 'erase' }[e.key.toLowerCase()];
+  const t = { m: 'move', p: 'pen', l: 'line', a: 'arrow', c: 'circle', t: 'text', e: 'erase', i: 'icon' }[e.key.toLowerCase()];
   if (t) setTool(t);
   if (e.key === 'Escape') { cur = null; setTool('move'); render(); }
 });

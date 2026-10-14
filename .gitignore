@@ -31,3 +31,4 @@ Thumbs.db
 
 # Raw in-game screenshots used to build the maps (large, not needed in the repo)
 maps/screens/
+maps/ingame/*_withlabels.jpg

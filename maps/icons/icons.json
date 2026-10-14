@@ -1,0 +1,161 @@
+{
+ "_comment": "Icons that can be placed on the maps (HLL Maps). Add a PNG to this folder and a line here.",
+ "icons": [
+  {
+   "id": "us-garrison",
+   "label": "Garrison (US)",
+   "group": "Spawns",
+   "file": "us-garrison.png"
+  },
+  {
+   "id": "nva-garrison",
+   "label": "Garrison (NVA)",
+   "group": "Spawns",
+   "file": "nva-garrison.png"
+  },
+  {
+   "id": "us-outpost",
+   "label": "Outpost (US)",
+   "group": "Spawns",
+   "file": "us-outpost.png"
+  },
+  {
+   "id": "nva-outpost",
+   "label": "Outpost (NVA)",
+   "group": "Spawns",
+   "file": "nva-outpost.png"
+  },
+  {
+   "id": "tunnel",
+   "label": "Tunnel",
+   "group": "Spawns",
+   "file": "tunnel.png"
+  },
+  {
+   "id": "us-tank",
+   "label": "Tank (US)",
+   "group": "Vehicles",
+   "file": "us-tank.png"
+  },
+  {
+   "id": "nva-tank",
+   "label": "Tank (NVA)",
+   "group": "Vehicles",
+   "file": "nva-tank.png"
+  },
+  {
+   "id": "us-transport-truck",
+   "label": "Transport truck (US)",
+   "group": "Vehicles",
+   "file": "us-transport-truck.png"
+  },
+  {
+   "id": "nva-transport-truck",
+   "label": "Transport truck (NVA)",
+   "group": "Vehicles",
+   "file": "nva-transport-truck.png"
+  },
+  {
+   "id": "us-supply-truck",
+   "label": "Supply truck (US)",
+   "group": "Vehicles",
+   "file": "us-supply-truck.png"
+  },
+  {
+   "id": "nva-supply-truck",
+   "label": "Supply truck (NVA)",
+   "group": "Vehicles",
+   "file": "nva-supply-truck.png"
+  },
+  {
+   "id": "us-boat",
+   "label": "Boat (US)",
+   "group": "Vehicles",
+   "file": "us-boat.png"
+  },
+  {
+   "id": "nva-boat",
+   "label": "Boat (NVA)",
+   "group": "Vehicles",
+   "file": "nva-boat.png"
+  },
+  {
+   "id": "transport-helicopter",
+   "label": "Transport helicopter",
+   "group": "Vehicles",
+   "file": "transport-helicopter.png"
+  },
+  {
+   "id": "supply-helicopter",
+   "label": "Supply helicopter",
+   "group": "Vehicles",
+   "file": "supply-helicopter.png"
+  },
+  {
+   "id": "us-ammo-depot",
+   "label": "Ammo depot (US)",
+   "group": "Support",
+   "file": "us-ammo-depot.png"
+  },
+  {
+   "id": "nva-ammo-depot",
+   "label": "Ammo depot (NVA)",
+   "group": "Support",
+   "file": "nva-ammo-depot.png"
+  },
+  {
+   "id": "us-repair-station",
+   "label": "Repair station (US)",
+   "group": "Support",
+   "file": "us-repair-station.png"
+  },
+  {
+   "id": "nva-repair-station",
+   "label": "Repair station (NVA)",
+   "group": "Support",
+   "file": "nva-repair-station.png"
+  },
+  {
+   "id": "us-mortar",
+   "label": "Mortar (US)",
+   "group": "Support",
+   "file": "us-mortar.png"
+  },
+  {
+   "id": "nva-mortar",
+   "label": "Mortar (NVA)",
+   "group": "Support",
+   "file": "nva-mortar.png"
+  },
+  {
+   "id": "aa-gun",
+   "label": "AA gun",
+   "group": "Support",
+   "file": "aa-gun.png"
+  },
+  {
+   "id": "supplies",
+   "label": "Supplies",
+   "group": "Support",
+   "file": "supplies.png"
+  },
+  {
+   "id": "fuel-node",
+   "label": "Fuel node",
+   "group": "Nodes",
+   "file": "fuel-node.png"
+  },
+  {
+   "id": "manpower-node",
+   "label": "Manpower node",
+   "group": "Nodes",
+   "file": "manpower-node.png"
+  },
+  {
+   "id": "munition-node",
+   "label": "Munition node",
+   "group": "Nodes",
+   "file": "munition-node.png"
+  }
+ ]
+}

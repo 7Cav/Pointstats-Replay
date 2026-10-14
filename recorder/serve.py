@@ -120,7 +120,7 @@ def tacmap_html() -> bytes:
     """The maps page, rebuilt when the page template or the map data changed."""
     out = build_tacmap.OUT
     sources = [build_tacmap.TEMPLATE, ROOT / "maps" / "maps.json", ROOT / "maps" / "strongpoints.json"]
-    sources += list((ROOT / "maps" / "ingame").glob("*"))
+    sources += list((ROOT / "maps" / "ingame").glob("*")) + list((ROOT / "maps" / "icons").glob("*"))
     newest = max(p.stat().st_mtime for p in sources if p.exists())
     if not out.exists() or out.stat().st_mtime < newest:
         with _lock:

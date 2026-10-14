@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mapdata import load_configs, map_payload  # noqa: E402
+from mapdata import MAPS, data_uri, load_configs, map_payload  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / "web" / "tacmap.html"
@@ -26,7 +26,14 @@ OUT = ROOT / "data" / "tacmap.html"
 def main() -> None:
     maps_cfg, sp = load_configs()
     out_maps = [m for m in (map_payload(mid, maps_cfg, sp) for mid in sp) if m]
-    data = {"default": "wdeve", "maps": out_maps}
+    icons = []
+    manifest = MAPS / "icons" / "icons.json"
+    if manifest.exists():
+        for ic in json.loads(manifest.read_text(encoding="utf-8"))["icons"]:
+            f = MAPS / "icons" / ic["file"]
+            if f.exists():
+                icons.append({"id": ic["id"], "label": ic["label"], "group": ic["group"], "src": data_uri(f)})
+    data = {"default": "wdeve", "maps": out_maps, "icons": icons}
     html = TEMPLATE.read_text(encoding="utf-8").replace(
         "/*__TACMAP__*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     OUT.parent.mkdir(parents=True, exist_ok=True)
