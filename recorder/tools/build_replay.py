@@ -128,6 +128,10 @@ def render(folder: Path) -> str:
     measured = "measured" in sp.get(tac["id"], {}).get("positions_status", "")
     tac["active"] = detect_active(tac["sectors"], frames, measured)
     tac["water"] = water_mask(tac["id"], base_cfg)
+    # small markers for the player view (kill, death, team kill)
+    from mapdata import data_uri
+    ev_dir = MAPS / "icons" / "events"
+    tac["marks"] = {f.stem: data_uri(f) for f in sorted(ev_dir.glob("*.png"))} if ev_dir.exists() else {}
 
     replay = {
         "meta": {k: meta.get(k) for k in ("server", "game", "map_id", "map_name", "game_mode",

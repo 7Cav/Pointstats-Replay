@@ -59,6 +59,41 @@
   .sp-row .sec { color: var(--muted); font-size: 11px; }
   .sp-row select { width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 4px; font: inherit; }
   .sp-note { color: var(--faint); font-size: 11px; margin-top: 4px; }
+  /* player stats */
+  .pl-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .pl-head .back { padding: 3px 8px; min-width: 0; font-size: 12px; }
+  .pl-name { font-size: 15px; font-weight: 700; word-break: break-word; }
+  .pl-sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px; }
+  .stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 4px; text-align: center; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; }
+  .pl-list { color: var(--muted); font-size: 12px; margin: 2px 0 8px; line-height: 1.55; }
+  .pl-list b { color: var(--text); font-weight: 600; }
+  .life { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; margin-bottom: 5px; cursor: pointer; background: #191e1a; }
+  .life:hover { border-color: #46524a; }
+  .life.sel { border-color: var(--accent); background: #24291f; }
+  .life.now { box-shadow: inset 3px 0 0 var(--accent); }
+  .life-top { display: flex; justify-content: space-between; gap: 6px; font-weight: 600; }
+  .life-top .t { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; font-size: 12px; }
+  .life-body { color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.5; }
+  .life-body .k { color: #9fe2a6; } .life-body .d { color: #ff9b94; } .life-body .x { color: var(--accent); }
+  .pl-opts { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 8px; color: var(--muted); font-size: 12px; }
+  .pl-opts label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .view-sw { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+  .view-sw button { padding: 4px 10px; font-size: 12px; }
+  .pl-opts select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; font: inherit; }
+  .legend-mini { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: 11.5px; margin: 0 0 8px; }
+  .legend-mini img { height: 13px; vertical-align: middle; }
+  .legend-mini .dot { width: 9px; height: 9px; border-radius: 50%; background: #3ecf6e; border: 1px solid #000; display: inline-block; margin-left: 4px; }
+  .legend-mini .ln { width: 16px; height: 0; border-top: 2px solid #ffd23f; display: inline-block; margin-left: 4px; }
+  .legend-mini .ln.veh { border-top: 2px dashed #7fd3ff; }
+  .legend-mini .ring { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #ffd23f; display: inline-block; margin-left: 4px; }
+  .kill-list { margin-top: 5px; border-top: 1px solid var(--line); padding-top: 4px; }
+  .kill-list div { padding: 1px 3px; border-radius: 4px; cursor: pointer; }
+  .kill-list div:hover { background: var(--panel-2); color: var(--text); }
+  .kill-list .t { color: var(--faint); font-variant-numeric: tabular-nums; } .kill-list .tkn { color: var(--tk); }
+  .member .kd { color: var(--faint); font-size: 11px; margin-left: 6px; font-variant-numeric: tabular-nums; }
   #empty { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 24px; text-align: center; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 220px; } aside { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
@@ -79,7 +114,7 @@
       <div><b>●</b> soldier &nbsp; <b>◎</b> squad leader &nbsp; <b>★</b> commander</div>
       <div><b>▬</b> tank &nbsp; <b>✚</b> helicopter &nbsp; <b>▭</b> vehicle &nbsp; <b>◗</b> boat <span>(est.)</span></div>
       <div><b>◆</b> spawn point: G garrison/tunnel, OP outpost <span>(est.)</span></div>
-      <div>Scroll to zoom · drag to move · click a soldier to follow</div>
+      <div>Scroll to zoom · drag to move · click a soldier or a name for their stats</div>
     </div>
   </div>
   <aside>
@@ -177,6 +212,98 @@ tracks.forEach((tr, i) => {
 });
 spawns.sort((a, b) => a.t - b.t);
 const kills = R.events.filter(e => (e.a === 'KILL' || e.a === 'TEAM KILL') && e.k != null && e.v != null);
+
+// ---------- per-player lives (built on first use) ----------
+// A life = an unbroken run of positions. Kills and deaths come from the game logs;
+// spawn type, vehicles and destroyed vehicles are estimated from positions.
+const AT_WEAPON = /RPG|M72|B40|SATCHEL|DEMOLITION|CANNON|\[|MINE|BAZOOKA|RECOILLESS|M67|TYPE 56 RR/i;
+// commander abilities: the commander is not where the bombs fall, so no line is drawn from him
+const ABILITY = /STRIKE|NAPALM|BOMBING RUN|STRAFING|SUPPLY DROP/i;
+let LIVES = null;
+function buildLives() {
+  if (LIVES) return LIVES;
+  const near = (a, b, d) => Math.hypot(a.x - b.x, a.y - b.y) < d;
+  // spawn sites used by 2+ squads = garrison / tunnel; by one squad = outpost
+  const sites = [];
+  for (const sp of spawns) {
+    let c = sites.find(c => c.team === sp.team && near(c, sp, 3000));
+    if (!c) sites.push(c = { team: sp.team, x: sp.x, y: sp.y, squads: new Set(), n: 0 });
+    c.squads.add(sp.squad); c.n++;
+  }
+  const spawnKind = (team, x, y, tt) => {
+    const edge = (MAPD.us_side || '').includes('top') ? Math.abs(y) : Math.abs(x);
+    if (edge > 0.88 * E) return 'HQ';
+    const c = sites.find(c => c.team === team && near(c, { x, y }, 3000));
+    if (!c || c.n < 2) return 'spawn';
+    return c.squads.size >= 2 ? 'garrison' : 'outpost';
+  };
+  LIVES = P.map(() => []);
+  tracks.forEach((tr, i) => {
+    let cur = null;
+    const close = (endT, why) => { cur.t1 = cur.pts[cur.pts.length - 1][0]; cur.endT = endT; cur.end = why; LIVES[i].push(cur); cur = null; };
+    for (const q of tr) {
+      if (isNaN(q[1])) { if (cur) close(q[0], 'gone'); }
+      else { if (!cur) cur = { i, t0: q[0], pts: [] }; cur.pts.push(q); }
+    }
+    if (cur) close(null, 'end');
+  });
+  const byVictim = new Map(), byKiller = new Map();
+  for (const k of kills) { (byVictim.get(k.v) || byVictim.set(k.v, []).get(k.v)).push(k); (byKiller.get(k.k) || byKiller.set(k.k, []).get(k.k)).push(k); }
+  LIVES.forEach((lives, i) => lives.forEach((L, n) => {
+    L.n = n + 1;
+    const u = unitAt(i, L.t0); L.team = u ? u[1] : null; L.role = u ? u[3] : null; L.squad = u ? u[2] : null;
+    const tEnd = L.endT ?? L.t1;
+    L.death = (byVictim.get(i) || []).find(k => k.t >= L.t0 - 1 && k.t <= tEnd + 6) || null;
+    if (L.end === 'gone') L.end = L.death ? 'killed' : ((R.events.find(e => e.a === 'DISCONNECTED' && e.k === i && Math.abs(e.t - tEnd) < 8)) ? 'left' : 'redeploy');
+    L.kills = (byKiller.get(i) || []).filter(k => k.t >= L.t0 - 1 && k.t <= tEnd + 4 && k.v !== i);
+    // where it started
+    const first = L.pts[0];
+    L.spawn = L.t0 <= T0 + 3 ? 'start' : spawnKind(L.team, first[1], first[2], L.t0);
+    // movement: on foot vs in a vehicle
+    let foot = 0, ride = 0, rideT = 0, kind = null;
+    for (let k = 1; k < L.pts.length; k++) {
+      const a = L.pts[k - 1], b = L.pts[k], dt = b[0] - a[0], d = Math.hypot(b[1] - a[1], b[2] - a[2]) / 100;
+      if (dt <= 0 || dt > 12) continue;
+      if (d / dt > 7) { ride += d; rideT += dt;
+        const kk = HELI_ROLES.has(L.role) ? 'helicopter' : TANK_ROLES.has(L.role) ? 'tank' : isWater(b[1], b[2]) ? 'boat' : 'vehicle';
+        if (!kind || kk === 'helicopter' || kk === 'tank') kind = kk;
+      } else foot += d;
+    }
+    L.foot = foot; L.ride = ride; L.rideT = rideT; L.vehicle = rideT > 8 ? kind : null;
+    L.dur = tEnd - L.t0;
+  }));
+  // destroyed vehicles (estimated): 2+ players killed by the same player within 3 s at the same spot,
+  // or a tank crewman killed by an anti-tank weapon
+  for (const lives of LIVES) for (const L of lives) {
+    L.notes = [];
+    const used = new Set();
+    L.kills.forEach((k, a) => {
+      if (used.has(a)) return;
+      const vp = sample(k.v, k.t - 0.6) || sample(k.v, k.t - 3); if (!vp) return;
+      const grp = [k];
+      L.kills.forEach((k2, b) => { if (b <= a || used.has(b) || Math.abs(k2.t - k.t) > 3) return;
+        const p2 = sample(k2.v, k2.t - 0.6) || sample(k2.v, k2.t - 3); if (p2 && Math.hypot(p2.x - vp.x, p2.y - vp.y) < 900) { grp.push(k2); used.add(b); } });
+      const roles = grp.map(g => { const u = unitAt(g.v, g.t); return u ? u[3] : ''; });
+      let what = null;
+      if (roles.some(r => HELI_ROLES.has(r)) && (vp.z > 2500 || grp.length > 1)) what = 'helicopter';
+      else if (roles.some(r => TANK_ROLES.has(r)) && (grp.length > 1 || AT_WEAPON.test(k.w || ''))) what = 'tank';
+      else if (grp.length >= 2 && vp.speed > 3) what = isWater(vp.x, vp.y) ? 'boat' : 'vehicle';
+      if (what) { L.notes.push({ t: k.t, what, x: vp.x, y: vp.y, n: grp.length, w: k.w }); grp.forEach(g => g.vehicle = what); }
+    });
+  }
+  return LIVES;
+}
+let selPlayer = null, selLife = null, others = 'dim';   // others: dim / hide / show
+const MARK = {};
+for (const [k, src] of Object.entries(MAPD.marks || {})) { const im = new Image(); im.onload = () => draw(); im.src = src; MARK[k] = im; }
+let markHits = [];   // markers drawn this frame, for the hover tooltip
+function playerSummary(i) {
+  const lives = buildLives()[i];
+  const k = lives.reduce((n, L) => n + L.kills.filter(x => x.a === 'KILL').length, 0);
+  const tk = lives.reduce((n, L) => n + L.kills.filter(x => x.a === 'TEAM KILL').length, 0);
+  const d = lives.filter(L => L.end === 'killed').length;
+  return { lives, k, tk, d };
+}
 
 // ---------- map image ----------
 const img = new Image(); let IW = 1, IH = 1;
@@ -308,7 +435,7 @@ function draw() {
   const { people, soldiers, vehicles } = entities(t);
   const zoom = Math.max(0.7, Math.min(2.2, view.s * IW / 1400));
 
-  if (opts.spawns) for (const c of spawnPoints(t)) {
+  if (opts.spawns && !(selPlayer != null && others === 'hide')) for (const c of spawnPoints(t)) {
     const [x, y] = scr(c.x, c.y), a = 0.35 + 0.65 * Math.max(0, 1 - (t - c.last) / 180), r = 7 * zoom;
     ctx.globalAlpha = a; ctx.fillStyle = TEAM_COLOR[c.team]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -316,7 +443,7 @@ function draw() {
     ctx.fillText(c.kind, x, y + 0.5); ctx.globalAlpha = 1;
   }
 
-  if (opts.trails) {
+  if (opts.trails && !(selPlayer != null && others === 'hide')) {
     ctx.lineWidth = 1.2;
     for (const p of people) {
       ctx.strokeStyle = TEAM_COLOR[p.team] + '66'; ctx.beginPath(); let started = false;
@@ -326,7 +453,7 @@ function draw() {
     }
   }
 
-  if (opts.kills) for (const k of kills) {
+  if (opts.kills && !(selPlayer != null && others !== 'show')) for (const k of kills) {
     if (k.t > t) break; const age = t - k.t; if (age > 4) continue;
     const kp = sample(k.k, k.t), vp = sample(k.v, k.t - 0.1) || sample(k.v, k.t - 3); if (!vp) continue;
     const ku = unitAt(k.k, k.t), team = ku ? ku[1] : null;
@@ -340,8 +467,14 @@ function draw() {
     ctx.globalAlpha = 1;
   }
 
-  for (const v of vehicles) drawVehicle(v, zoom);
-  for (const p of soldiers) drawSoldier(p, zoom);
+  if (selPlayer == null) markHits = [];
+  const dimOthers = selPlayer != null && others !== 'show';
+  if (dimOthers) ctx.globalAlpha = others === 'hide' ? 0 : 0.25;
+  if (ctx.globalAlpha > 0) { for (const v of vehicles) drawVehicle(v, zoom);
+    for (const p of soldiers) if (!(dimOthers && p.i === selPlayer)) drawSoldier(p, zoom); }
+  ctx.globalAlpha = 1;
+  if (selPlayer != null) drawPlayerLives(zoom);
+  if (dimOthers) { const me = soldiers.find(p => p.i === selPlayer); if (me) drawSoldier(me, zoom * 1.3); }
 
   if (opts.names) {
     ctx.font = `${10.5 * Math.min(zoom, 1.4)}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -352,6 +485,90 @@ function draw() {
   $('alive').textContent = `${people.filter(p => p.team === 'allies').length} US · ${people.filter(p => p.team === 'axis').length} NVA on the field`;
 }
 let lastEntities = { soldiers: [], vehicles: [] };
+
+// ---------- the selected player's lives on the map ----------
+let placed = [];   // label boxes already drawn this frame (to avoid overlaps)
+function halo(text, x, y, color, size, align, force) {
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  const w = ctx.measureText(text).width, h = size + 2;
+  let bx = align === 'center' ? x - w / 2 : x, by = y;
+  if (!force) {   // try the spot, then just below / above; skip the label if all are taken
+    const free = yy => !placed.some(b => bx < b.x + b.w && bx + w > b.x && yy - h / 2 < b.y + b.h / 2 && yy + h / 2 > b.y - b.h / 2);
+    const tryY = [y, y + h, y - h].find(free); if (tryY === undefined) return; by = tryY;
+  }
+  placed.push({ x: bx, y: by, w, h }); y = by;
+  ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(text, x, y); ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+function mark(kind, x, y, size, html, fallback) {
+  const im = MARK[kind];
+  if (im && im.naturalWidth) { const k = size / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 2; ctx.drawImage(im, x - w / 2, y - h / 2, w, h); ctx.restore(); }
+  else fallback();
+  if (html) markHits.push({ x, y, r: size / 2 + 3, html });
+}
+function drawLife(L, full, zoom) {
+  const col = full ? '#ffd23f' : 'rgba(255,210,63,.85)';
+  // path: solid on foot, dashed in a vehicle
+  ctx.lineWidth = full ? 2.2 : 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let k = 1; k < L.pts.length; k++) {
+    const a = L.pts[k - 1], b = L.pts[k], dt = b[0] - a[0], fast = dt > 0 && Math.hypot(b[1] - a[1], b[2] - a[2]) / 100 / dt > 7;
+    const [x0, y0] = scr(a[1], a[2]), [x1, y1] = scr(b[1], b[2]);
+    ctx.strokeStyle = fast ? (full ? '#7fd3ff' : 'rgba(127,211,255,.8)') : col; ctx.setLineDash(fast ? [5, 4] : []);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  const fs = 11 * Math.min(zoom, 1.4);
+  // spawn
+  const [sx, sy] = scr(L.pts[0][1], L.pts[0][2]);
+  const sr = (full ? 6 : 5.5) * zoom;
+  ctx.fillStyle = '#3ecf6e'; ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 7); ctx.fill(); ctx.stroke();
+  if (full) halo(`Spawn ${fmt(L.t0)}`, sx + 9 * zoom, sy, '#9ff0b9', fs, 'left', true);
+  else { ctx.fillStyle = '#0b0d0c'; ctx.font = `700 ${Math.max(8, sr * 1.25)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(L.n, sx, sy + 0.5); }
+  markHits.push({ x: sx, y: sy, r: sr + 2, html: `<b>Life ${L.n}</b> · spawn ${fmt(L.t0)}<br>${SPAWN_LABEL[L.spawn] || L.spawn}${L.vehicle ? ' · in ' + VEH_LABEL[L.vehicle] : ''}` });
+  // kills: line from where he was to the victim, ✕ on the victim
+  for (const k of L.kills) {
+    const me = sample(L.i, k.t - 0.6) || sample(L.i, k.t), v = sample(k.v, k.t - 0.6) || sample(k.v, k.t - 3); if (!v) continue;
+    const [vx, vy] = scr(v.x, v.y), tk = k.a === 'TEAM KILL', kc = tk ? getCss('--tk') : '#ff6a5f';
+    const ability = ABILITY.test(k.w || '');
+    if (me && !ability) { const [mx, my] = scr(me.x, me.y); ctx.strokeStyle = full ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(vx, vy); ctx.stroke(); ctx.setLineDash([]); }
+    const r = (full ? 4.5 : 3.5) * zoom;
+    mark(tk ? 'teamkill' : 'kill', vx, vy, (full ? 17 : 15) * Math.min(zoom, 1.5),
+      `<b>${tk ? 'Team kill' : 'Kill'}</b> ${fmt(k.t)} (life ${L.n})<br>${esc(P[k.v].name)} · ${esc(k.w || '?')}${k.vehicle ? ' · ' + VEH_LABEL[k.vehicle] + ' (est.)' : ''}`,
+      () => { ctx.strokeStyle = ability && !tk ? '#ffa94d' : kc; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(vx - r, vy - r); ctx.lineTo(vx + r, vy + r); ctx.moveTo(vx + r, vy - r); ctx.lineTo(vx - r, vy + r); ctx.stroke(); });
+    if (full) halo(`${P[k.v].name}${tk ? ' (TK)' : ''}`, vx + 8 * zoom, vy, tk ? getCss('--tk') : ability ? '#ffc58a' : '#ffd0cc', fs * 0.9);
+  }
+  // destroyed vehicles
+  for (const nt of L.notes) { const [x, y] = scr(nt.x, nt.y);
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 11 * zoom, 0, 7); ctx.stroke();
+    markHits.push({ x, y, r: 11 * zoom + 2, html: `<b>${VEH_LABEL[nt.what]} destroyed (est.)</b> ${fmt(nt.t)}<br>${nt.n} killed · ${esc(nt.w || '?')}` });
+    if (full) halo(`${VEH_LABEL[nt.what]} destroyed (est.)`, x, y - 17 * zoom, '#ffd23f', fs, 'center', true); }
+  // end of life
+  const lp = L.pts[L.pts.length - 1], [ex, ey] = scr(lp[1], lp[2]);
+  if (L.end === 'killed') {
+    const r = (full ? 6 : 4) * zoom;
+    mark('death', ex, ey, (full ? 20 : 17) * Math.min(zoom, 1.5),
+      L.death ? `<b>Died</b> ${fmt(L.death.t)} (life ${L.n})<br>${L.death.k === L.i ? 'by himself' : 'by ' + esc(P[L.death.k].name)} · ${esc(L.death.w || '?')}` : '<b>Died</b>',
+      () => { ctx.fillStyle = '#0b0d0c'; ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(ex, ey, r + 2, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(ex - r * .6, ey - r * .6); ctx.lineTo(ex + r * .6, ey + r * .6); ctx.moveTo(ex + r * .6, ey - r * .6); ctx.lineTo(ex - r * .6, ey + r * .6); ctx.stroke(); });
+    if (full && L.death) {
+      const kp = L.death.k !== L.i && (sample(L.death.k, L.death.t - 0.6) || sample(L.death.k, L.death.t));
+      if (kp) { const [kx, ky] = scr(kp.x, kp.y); ctx.strokeStyle = 'rgba(255,90,79,.9)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+        ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = TEAM_COLOR[(unitAt(L.death.k, L.death.t) || [])[1]] || '#fff'; ctx.beginPath(); ctx.arc(kx, ky, 4.5 * zoom, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+        halo(P[L.death.k].name, kx + 8 * zoom, ky, '#ffb3ad', fs * 0.92); }
+      halo(`Died ${fmt(L.death.t)} · ${L.death.w || '?'}`, ex + 10 * zoom, ey + 12 * zoom, '#ff9b94', fs, 'left', true);
+    }
+  } else if (full) halo(END_LABEL[L.end] || '', ex + 8 * zoom, ey, '#ddd', fs);
+}
+function drawPlayerLives(zoom) {
+  const lives = buildLives()[selPlayer]; placed = []; markHits = [];
+  if (selLife != null) drawLife(lives[selLife], true, zoom);
+  else lives.forEach(L => drawLife(L, false, zoom));   // whole match: every life at once
+}
 
 function rectOf(area) { const a = scr(area[0][0], area[0][1]), b = scr(area[1][0], area[1][1]);
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]; }
@@ -448,6 +665,7 @@ function drawVehicle(v, zoom) {
 
 // ---------- side panel ----------
 function renderTeams() {
+  if (selPlayer != null) return renderPlayer();
   const by = { allies: new Map(), axis: new Map() };
   for (let i = 0; i < N; i++) {
     const u = unitAt(i, t); if (!u || !by[u[1]]) continue;
@@ -463,12 +681,94 @@ function renderTeams() {
     for (const [sq, members] of squads) {
       html += `<div class="squad">${esc(sq)}</div>`;
       for (const m of members.sort((a, b) => (a.role === 'squadleader' ? -1 : 0) - (b.role === 'squadleader' ? -1 : 0)))
-        html += `<div class="member ${m.alive ? '' : 'dead'} ${follow === m.i ? 'sel' : ''}" data-i="${m.i}"><span>${esc((P[m.i].clan ? P[m.i].clan + ' ' : '') + P[m.i].name)}</span><span class="role">${ROLE_SHORT[m.role] || m.role || ''}</span></div>`;
+        html += `<div class="member ${m.alive ? '' : 'dead'} ${follow === m.i ? 'sel' : ''}" data-i="${m.i}" title="Click for this player's stats"><span>${esc((P[m.i].clan ? P[m.i].clan + ' ' : '') + P[m.i].name)}<span class="kd">${KD[m.i]}</span></span><span class="role">${ROLE_SHORT[m.role] || m.role || ''}</span></div>`;
     }
     html += '</div>';
   }
   $('teams').innerHTML = '<h2>Teams</h2>' + html;
-  $('teams').querySelectorAll('.member').forEach(el => el.onclick = () => { const i = +el.dataset.i; follow = follow === i ? null : i; draw(); renderTeams(); });
+  $('teams').querySelectorAll('.member').forEach(el => el.onclick = () => openPlayer(+el.dataset.i));
+}
+// kills / deaths shown next to each name (whole match)
+const KD = P.map(() => '');
+{ const kc = new Array(N).fill(0), dc = new Array(N).fill(0);
+  for (const k of kills) { if (k.a === 'KILL') kc[k.k]++; dc[k.v]++; }
+  for (let i = 0; i < N; i++) KD[i] = (kc[i] || dc[i]) ? `${kc[i]}/${dc[i]}` : ''; }
+
+const VEH_LABEL = { tank: 'tank', helicopter: 'helicopter', boat: 'boat', vehicle: 'vehicle' };
+const SPAWN_LABEL = { HQ: 'HQ', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', start: 'already in game when recording started' };
+const END_LABEL = { killed: '', left: 'left the server', redeploy: 'redeployed / switched', end: 'alive at the end' };
+function openPlayer(i) { selPlayer = i; selLife = null; follow = null; const L = buildLives()[i]; if (L.length) fitLife(mergeLives(L)); renderPlayer(); draw(); drawHist(); }
+const mergeLives = lives => ({ pts: lives.flatMap(L => L.pts), kills: lives.flatMap(L => L.kills) });
+function closePlayer() { selPlayer = null; selLife = null; renderTeams(); draw(); drawHist(); }
+function selectLife(n) {
+  selLife = selLife === n ? null : n;
+  if (selLife != null) { const L = buildLives()[selPlayer][selLife]; setPlaying(false); setTime(L.t0); fitLife(L); }
+  else fitLife(mergeLives(buildLives()[selPlayer]));
+  renderPlayer(); draw(); drawHist();
+}
+function fitLife(L) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x, y) => { const [ix, iy] = toImg(x, y); x0 = Math.min(x0, ix); y0 = Math.min(y0, iy); x1 = Math.max(x1, ix); y1 = Math.max(y1, iy); };
+  L.pts.forEach(q => add(q[1], q[2]));
+  L.kills.forEach(k => { const v = sample(k.v, k.t - 0.6); if (v) add(v.x, v.y); });
+  const r = cv.getBoundingClientRect(), pad = 120, w = Math.max(x1 - x0, 150), h = Math.max(y1 - y0, 150);
+  const s = Math.min(6, Math.min((r.width - pad) / w, (r.height - pad) / h));
+  view.s = s; view.ox = r.width / 2 - (x0 + x1) / 2 * s; view.oy = r.height / 2 - (y0 + y1) / 2 * s;
+}
+function renderPlayer() {
+  const i = selPlayer, S = playerSummary(i), pl = P[i];
+  const lastU = units[i][units[i].length - 1] || [0, null, '', ''];
+  const team = lastU[1], tcol = TEAM_COLOR[team] || '#ccc';
+  const roles = [...new Set(S.lives.map(L => ROLE_SHORT[L.role] || L.role).filter(Boolean))];
+  const alive = S.lives.reduce((n, L) => n + L.dur, 0), foot = S.lives.reduce((n, L) => n + L.foot, 0), ride = S.lives.reduce((n, L) => n + L.ride, 0);
+  const wc = {}; S.lives.forEach(L => L.kills.forEach(k => { if (k.a === 'KILL') wc[k.w || '?'] = (wc[k.w || '?'] || 0) + 1; }));
+  const victims = {}; S.lives.forEach(L => L.kills.forEach(k => { if (k.a === 'KILL') victims[k.v] = (victims[k.v] || 0) + 1; }));
+  const killers = {}; S.lives.forEach(L => { if (L.death && L.death.k !== i) killers[L.death.k] = (killers[L.death.k] || 0) + 1; });
+  const top = (o, f) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<b>${esc(f(k))}</b> ×${v}`).join(', ');
+  const notes = S.lives.flatMap(L => L.notes);
+  const destroyed = {}; notes.forEach(nt => destroyed[nt.what] = (destroyed[nt.what] || 0) + 1);
+  const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+  let html = `<div class="pl-head"><button class="back" id="plBack">← Teams</button><span class="pl-name" style="color:${tcol}">${esc((pl.clan ? pl.clan + ' ' : '') + pl.name)}</span></div>
+    <div class="pl-sub">${team === 'allies' ? 'US' : team === 'axis' ? 'NVA' : ''} · ${esc(lastU[2] || '')} · ${esc(roles.join(', '))}</div>
+    <div class="stat-grid"><div class="stat"><b>${S.k}</b><span>Kills</span></div><div class="stat"><b>${S.d}</b><span>Deaths</span></div>
+      <div class="stat"><b>${S.d ? (S.k / S.d).toFixed(1) : S.k}</b><span>K/D</span></div><div class="stat"><b>${S.lives.length}</b><span>Lives</span></div></div>
+    <div class="pl-list">
+      ${S.tk ? `<div>Team kills: <b style="color:var(--tk)">${S.tk}</b></div>` : ''}
+      <div>Alive ${fmt(alive)} · on foot ${km(foot)}${ride > 50 ? ` · in vehicles ${km(ride)}` : ''}</div>
+      ${Object.keys(wc).length ? `<div>Weapons: ${top(wc, w => w)}</div>` : ''}
+      ${Object.keys(victims).length ? `<div>Killed most: ${top(victims, v => P[v].name)}</div>` : ''}
+      ${Object.keys(killers).length ? `<div>Killed by most: ${top(killers, v => P[v].name)}</div>` : ''}
+      ${notes.length ? `<div>Destroyed (est.): ${Object.entries(destroyed).map(([w, n]) => `<b>${n} ${VEH_LABEL[w]}${n > 1 ? 's' : ''}</b>`).join(', ')}</div>` : ''}
+    </div>
+    <div class="view-sw"><button id="plAll" class="${selLife == null ? 'on' : ''}">Whole match</button><span>${selLife == null ? 'all lives, all actions' : 'life ' + (selLife + 1) + ' only'}</span></div>
+    <div class="pl-opts"><label>Other players <select id="plOthers"><option value="dim">dimmed</option><option value="hide">hidden</option><option value="show">shown</option></select></label><label><input type="checkbox" id="plFollow" ${follow === i ? 'checked' : ''}> Follow</label></div>
+    <div class="legend-mini">${MARK.kill ? `<img src="${MARK.kill.src}">` : '✕'} kill ${MARK.teamkill ? `<img src="${MARK.teamkill.src}">` : '⚠'} team kill ${MARK.death ? `<img src="${MARK.death.src}">` : '☠'} death <span class="dot"></span> spawn <span class="ln"></span> on foot <span class="ln veh"></span> vehicle <span class="ring"></span> destroyed (est.)</div>
+    <h2>Lives <span style="text-transform:none;letter-spacing:0;font-weight:400">— click one to see it alone</span></h2>`;
+  S.lives.forEach((L, n) => {
+    const nk = L.kills.filter(k => k.a === 'KILL').length, ntk = L.kills.length - nk;
+    const now = t >= L.t0 && t <= (L.endT ?? L.t1);
+    const death = L.death ? (L.death.k === i ? `<span class="d">killed himself</span> (${esc(L.death.w || '?')})` : `<span class="d">killed by ${esc(P[L.death.k].name)}</span> · ${esc(L.death.w || '?')}${L.death.a === 'TEAM KILL' ? ' (team kill)' : ''}`) : esc(END_LABEL[L.end] || '');
+    html += `<div class="life ${selLife === n ? 'sel' : ''} ${now ? 'now' : ''}" data-n="${n}">
+      <div class="life-top"><span>Life ${L.n} · ${ROLE_SHORT[L.role] || L.role || ''}</span><span class="t">${fmt(L.t0)} – ${fmt(L.endT ?? L.t1)} (${fmt(L.dur)})</span></div>
+      <div class="life-body">Spawn: ${esc(SPAWN_LABEL[L.spawn] || L.spawn)}${L.vehicle ? ` · <span class="x">in ${VEH_LABEL[L.vehicle]}</span>` : ''}<br>
+        <span class="k">${nk} kill${nk === 1 ? '' : 's'}</span>${ntk ? ` · <span style="color:var(--tk)">${ntk} TK</span>` : ''}${L.notes.length ? ` · <span class="x">destroyed ${L.notes.map(x => VEH_LABEL[x.what]).join(', ')} (est.)</span>` : ''}<br>${death}
+        ${selLife === n && L.kills.length ? '<div class="kill-list">' + L.kills.map(k => `<div data-t="${k.t}"><span class="t">${fmt(k.t)}</span> <span class="${k.a === 'TEAM KILL' ? 'tkn' : 'k'}">${esc(P[k.v].name)}${k.a === 'TEAM KILL' ? ' (TK)' : ''}</span> · ${esc(k.w || '?')}${k.vehicle ? ` · <span class="x">${VEH_LABEL[k.vehicle]}</span>` : ''}</div>`).join('') + '</div>' : ''}</div></div>`;
+  });
+  if (!S.lives.length) html += '<div class="pl-list">No position recorded for this player.</div>';
+  $('teams').innerHTML = html;
+  $('plBack').onclick = closePlayer;
+  $('plOthers').value = others; $('plOthers').onchange = e => { others = e.target.value; draw(); };
+  $('plAll').onclick = () => { if (selLife != null) selectLife(selLife); };
+  $('plFollow').onchange = e => { follow = e.target.checked ? i : null; draw(); };
+  $('teams').querySelectorAll('.life').forEach(el => el.onclick = e => {
+    const row = e.target.closest('.kill-list > div'); if (row) { setPlaying(false); setTime(+row.dataset.t - 2); return; }   // jump to that kill
+    selectLife(+el.dataset.n); });
+  const sel = $('teams').querySelector('.life.sel'); if (sel) sel.scrollIntoView({ block: 'nearest' });
+}
+function markCurrentLife() {   // light refresh while playing (keeps the scroll position)
+  if (selPlayer == null) return;
+  const lives = buildLives()[selPlayer];
+  $('teams').querySelectorAll('.life').forEach(el => { const L = lives[+el.dataset.n]; el.classList.toggle('now', t >= L.t0 && t <= (L.endT ?? L.t1)); });
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -480,6 +780,11 @@ function drawHist() {
   for (const k of kills) { if (k.t < T0) continue; const b = Math.min(bins - 1, Math.floor((k.t - T0) / (T1 - T0) * bins)); counts[b]++; }
   const mx = Math.max(1, ...counts); c.fillStyle = '#5b6a5e';
   counts.forEach((n, b) => { const bh = n / mx * H * 0.5; c.fillRect(b * W / bins + 1, H * 0.75 - bh, W / bins - 2, bh); });
+  if (selPlayer != null) {   // this player's lives on the timeline
+    buildLives()[selPlayer].forEach((L, n) => { const a = (L.t0 - T0) / (T1 - T0) * W, b = ((L.endT ?? L.t1) - T0) / (T1 - T0) * W;
+      c.fillStyle = selLife === n ? 'rgba(217,180,74,.55)' : 'rgba(217,180,74,.18)'; c.fillRect(a, 0, Math.max(2, b - a), H);
+      if (L.end === 'killed') { c.fillStyle = '#ff5a4f'; c.fillRect(b - DPR, H * 0.1, 2 * DPR, H * 0.8); } });
+  }
   const x = (t - T0) / (T1 - T0) * W; c.fillStyle = getCss('--accent'); c.fillRect(x - 1.5 * DPR, 0, 3 * DPR, H);
 }
 function setTime(nt) { t = Math.max(T0, Math.min(T1, nt)); $('scrub').value = (t - T0) / (T1 - T0) * 1000; $('time').textContent = fmt(t) + ' / ' + fmt(T1); draw(); drawHist(); }
@@ -496,13 +801,13 @@ window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
   if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
   if (e.code === 'ArrowLeft') setTime(t - 10); if (e.code === 'ArrowRight') setTime(t + 10);
-  if (e.code === 'Escape') { follow = null; renderTeams(); draw(); }
+  if (e.code === 'Escape') { follow = null; if (selLife != null) { selLife = null; renderPlayer(); draw(); drawHist(); } else if (selPlayer != null) closePlayer(); else { renderTeams(); draw(); } }
 });
 
 let last = performance.now(), panelClock = 0;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (playing) { setTime(t + dt * speed); if (t >= T1) setPlaying(false); panelClock += dt; if (panelClock > 0.5) { panelClock = 0; renderTeams(); } }
+  if (playing) { setTime(t + dt * speed); if (t >= T1) setPlaying(false); panelClock += dt; if (panelClock > 0.5) { panelClock = 0; selPlayer != null ? markCurrentLife() : renderTeams(); } }
   requestAnimationFrame(loop);
 }
 
@@ -525,6 +830,8 @@ window.addEventListener('mousemove', e => {
 cv.addEventListener('dblclick', () => { follow = null; fit(); draw(); });
 function nearest(mx, my) {
   let best = null, bd = 14;
+  for (const h of markHits) { const d = Math.hypot(h.x - mx, h.y - my); if (d < Math.max(h.r, 8) && d < bd) { bd = d; best = { i: selPlayer, html: h.html, mark: true }; } }
+  if (best) return best;
   for (const v of lastEntities.vehicles) { const [x, y] = scr(v.x, v.y), d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d;
     const label = { tank: 'Tank', heli: 'Helicopter', boat: 'Boat', vehicle: 'Vehicle' }[v.kind];
     best = { i: v.crew[0].i, html: `<b>${label}</b> (est.) · ${Math.round(v.speed * 3.6)} km/h${v.kind === 'heli' ? ' · alt ' + Math.round(v.z / 100) + ' m' : ''}<br>` + v.crew.map(p => esc(P[p.i].name) + ' <span style="color:#9aa39b">' + (ROLE_SHORT[p.role] || '') + '</span>').join('<br>') }; } }
@@ -532,7 +839,7 @@ function nearest(mx, my) {
     best = { i: p.i, html: `<b>${esc(P[p.i].name)}</b><br>${ROLE_SHORT[p.role] || p.role} · ${esc(p.squad)} · ${p.team === 'allies' ? 'US' : 'NVA'}` }; } }
   return best;
 }
-function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.clientX - r.left, e.clientY - r.top); follow = h ? h.i : null; renderTeams(); draw(); }
+function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.clientX - r.left, e.clientY - r.top); if (h && !h.mark) openPlayer(h.i); }
 
 // ---------- start ----------
 const m = R.meta;

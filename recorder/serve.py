@@ -104,16 +104,40 @@ def replay_html(folder: Path) -> bytes:
     recorded is rebuilt every time so it shows the latest positions."""
     meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
     cached = CACHE / f"{folder.parent.name}_{folder.name}.html"
-    newest = max(p.stat().st_mtime for p in folder.iterdir())
-    if meta.get("status") != "recording" and cached.exists() and cached.stat().st_mtime >= newest \
-            and cached.stat().st_mtime >= build_replay.TEMPLATE.stat().st_mtime:
+    # rebuild when the match, the page, the builder code or the map files changed
+    tools = ROOT / "recorder" / "tools"
+    deps = [build_replay.TEMPLATE, tools / "build_replay.py", tools / "mapdata.py"]
+    deps += [p for p in (ROOT / "maps").rglob("*") if p.is_file() and "screens" not in p.parts]
+    newest = max([p.stat().st_mtime for p in folder.iterdir()] + [p.stat().st_mtime for p in deps if p.exists()])
+    if meta.get("status") != "recording" and cached.exists() and cached.stat().st_mtime >= newest:
         return cached.read_bytes()
     with _lock:
+        reload_builders()
         html = build_replay.render(folder).encode("utf-8")
         if meta.get("status") != "recording":
             CACHE.mkdir(parents=True, exist_ok=True)
             cached.write_bytes(html)
     return html
+
+
+_loaded = {}
+
+
+def reload_builders() -> None:
+    """Pick up changes to the builder code without restarting the website."""
+    global build_replay, build_tacmap
+    import importlib
+    import mapdata
+    for mod in (mapdata, build_replay, build_tacmap):
+        f = Path(mod.__file__)
+        if _loaded.get(f.name, f.stat().st_mtime) != f.stat().st_mtime:
+            importlib.reload(mapdata)
+            build_replay = importlib.reload(build_replay)
+            build_tacmap = importlib.reload(build_tacmap)
+            break
+    for mod in (mapdata, build_replay, build_tacmap):
+        f = Path(mod.__file__)
+        _loaded[f.name] = f.stat().st_mtime
 
 
 def tacmap_html() -> bytes:
@@ -122,8 +146,11 @@ def tacmap_html() -> bytes:
     sources = [build_tacmap.TEMPLATE, ROOT / "maps" / "maps.json", ROOT / "maps" / "strongpoints.json"]
     sources += list((ROOT / "maps" / "ingame").glob("*")) + list((ROOT / "maps" / "icons").glob("*"))
     newest = max(p.stat().st_mtime for p in sources if p.exists())
+    sources += [ROOT / "recorder" / "tools" / "build_tacmap.py", ROOT / "recorder" / "tools" / "mapdata.py"]
+    newest = max(p.stat().st_mtime for p in sources if p.exists())
     if not out.exists() or out.stat().st_mtime < newest:
         with _lock:
+            reload_builders()
             build_tacmap.main()
     return out.read_bytes()
 
