@@ -199,8 +199,9 @@ const pxPerCm = () => img.naturalWidth / (M.world.x1 - M.world.x0) * view.s;
 function fit() {
   const r = cv.getBoundingClientRect();
   const top = $('tools').offsetHeight + 16;   // keep the top row clear of the drawing toolbar
-  const s = Math.min(r.width / img.naturalWidth, (r.height - top) / img.naturalHeight);
-  view.s = s; view.ox = (r.width - img.naturalWidth * s) / 2; view.oy = top + (r.height - top - img.naturalHeight * s) / 2;
+  const h = Math.min(r.height, window.innerHeight - Math.max(0, r.top));   // only the part on screen (tall maps)
+  const s = Math.min(r.width / img.naturalWidth, (h - top - 8) / img.naturalHeight);
+  view.s = s; view.ox = (r.width - img.naturalWidth * s) / 2; view.oy = top + (h - top - img.naturalHeight * s) / 2;
 }
 function resize() { DPR = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect(); cv.width = r.width * DPR; cv.height = r.height * DPR; render(); }
 

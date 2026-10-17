@@ -57,7 +57,7 @@ def load_config() -> Config:
     return Config(
         servers=servers,
         data_dir=data_dir,
-        poll_seconds=float(env.get("POLL_SECONDS", 2)),
+        poll_seconds=float(env.get("POLL_SECONDS", 1)),
         log_poll_seconds=float(env.get("LOG_POLL_SECONDS", 5)),
         keep_matches=int(env.get("KEEP_MATCHES", 50)),
     )

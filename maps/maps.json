@@ -16,7 +16,22 @@
     "name": "Huế Outskirts",
     "image": "hue-outskirts.jpg",
     "extent": 100000,
-    "flip_y": true
+    "flip_y": true,
+    "ingame": {
+      "image": "ingame/hue-outskirts_tacmap.jpg",
+      "world": {
+        "x0": -60000,
+        "x1": 60000,
+        "ytop": 100000,
+        "ybot": -100000
+      }
+    },
+    "water_world": {
+      "x0": -60000,
+      "x1": 60000,
+      "ytop": 100000,
+      "ybot": -100000
+    }
   },
   "wdevd": {
     "name": "Đăk Tô Airfield",
@@ -65,5 +80,7 @@
     "image": "thanh-hoa-bridge.jpg",
     "extent": 100000,
     "flip_y": true
-  }
+  },
+  "_comment_y": "player_y_sign: -1 = the game Y axis is drawn north-south inverted (confirmed in game 2026-10-14). A map entry can override it with its own player_y_sign.",
+  "player_y_sign": -1
 }

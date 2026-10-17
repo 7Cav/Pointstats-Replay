@@ -29,7 +29,7 @@ def clean(path: Path) -> None:
     mask = np.zeros((h, w), np.uint8)
     for x in range(0, w, 200):
         for y in range(0, h, 200):
-            x0, y0, x1, y1 = x + 3, y + 3, min(w, x + 57), min(h, y + 34)   # label box, inside the grid lines
+            x0, y0, x1, y1 = x + 3, y + 3, min(w, x + 72), min(h, y + 36)   # label box (wide enough for "C10"), inside the grid lines
             letters = (gray[y0:y1, x0:x1] - bg[y0:y1, x0:x1]) > 10
             m = np.zeros((y1 - y0, x1 - x0), np.uint8)
             m[letters] = 255

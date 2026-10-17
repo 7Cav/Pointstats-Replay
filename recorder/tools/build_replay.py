@@ -43,7 +43,7 @@ def read_lines(folder: Path, name: str) -> list:
     return []
 
 
-def detect_active(sectors: list, frames: list, measured: bool) -> list:
+def detect_active(sectors: list, frames: list, measured: bool, ysign: int = 1) -> list:
     """Guess the active strongpoint of each sector from where players spent time.
     The active point gathers both teams for long periods; the others are mostly empty.
     Returns, per sector, {"i": index or None, "conf": 0..1}."""
@@ -61,7 +61,7 @@ def detect_active(sectors: list, frames: list, measured: bool) -> list:
                         score[(si, j)] += dt
         for p in f["p"]:
             if len(p) == 4:
-                pos[p[0]] = (p[1] * 10, p[2] * 10)
+                pos[p[0]] = (p[1] * 10, p[2] * 10 * ysign)
             else:
                 pos.pop(p[0], None)
         prev_t = t
@@ -96,6 +96,7 @@ def render(folder: Path) -> str:
     players = json.loads(pfile.read_text(encoding="utf-8")) if pfile.exists() else []
     frames = read_lines(folder, "frames.jsonl")
     events = read_lines(folder, "events.jsonl")
+    stats = read_lines(folder, "stats.jsonl")   # in-game scoreboard (recordings from 2026-10-15 on)
     # While recording, players.json is saved every 30 s: frames may name newer players
     top = max((p[0] for f in frames for p in f["p"]), default=-1)
     top = max([top] + [u[0] for f in frames for u in f.get("u", [])])
@@ -126,7 +127,12 @@ def render(folder: Path) -> str:
         sys.exit(f"No map configured for '{meta['map_id']}' in maps/maps.json")
     base_cfg = maps_cfg[tac["id"]]
     measured = "measured" in sp.get(tac["id"], {}).get("positions_status", "")
-    tac["active"] = detect_active(tac["sectors"], frames, measured)
+    # The game's Y axis may be drawn inverted (north-south): see player_y_sign in maps.json.
+    # Both readings are kept so the replay can switch between them.
+    ysign = int(base_cfg.get("player_y_sign", maps_cfg.get("player_y_sign", 1)))
+    tac["ysign"] = ysign
+    tac["active"] = detect_active(tac["sectors"], frames, measured, ysign)
+    tac["active_alt"] = detect_active(tac["sectors"], frames, measured, -ysign)
     tac["water"] = water_mask(tac["id"], base_cfg)
     # small markers for the player view (kill, death, team kill)
     from mapdata import data_uri
@@ -140,6 +146,7 @@ def render(folder: Path) -> str:
         "players": [{"name": p["name"], "clan": p.get("clan", "")} for p in players],
         "frames": frames,
         "events": slim_events,
+        "stats": stats,
     }
     html = TEMPLATE.read_text(encoding="utf-8")
     # "</" inside the data (a player name, say) must not close the <script> tag

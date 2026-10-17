@@ -5,6 +5,9 @@ While a match is being recorded, its folder contains:
   players.json    index -> player id, name, clan tag
   frames.jsonl    one line per position update (only players whose position changed)
   events.jsonl    one line per game event (kills, connects, team switches...)
+  stats.jsonl     in-game scoreboard snapshots: {"t": .., "s": [[idx, kills, deaths, tks, vehicle kills,
+                  vehicles destroyed, combat, offense, defense, support, level, "loadout"], ...]}
+                  (only players whose numbers changed since the last snapshot)
 
 When the match ends, frames.jsonl and events.jsonl are compressed (.xz)
 and meta.json gets status "complete" (or "interrupted" after a crash).
@@ -76,6 +79,8 @@ class MatchWriter:
         self.last_unit = {}          # index -> (team, squad, role)
         self.frames_f = (self.dir / "frames.jsonl").open("a", encoding="utf-8")
         self.events_f = (self.dir / "events.jsonl").open("a", encoding="utf-8")
+        self.stats_f = (self.dir / "stats.jsonl").open("a", encoding="utf-8")
+        self.last_stats = {}         # index -> last scoreboard row written
         self._players_dirty = False
         self._last_meta_write = 0.0
         self.save_meta()
@@ -128,6 +133,20 @@ class MatchWriter:
         self._maybe_flush(now)
         return True
 
+    def add_stats(self, now: float, players: list) -> None:
+        rows = []
+        for p in players:
+            if "stats" not in p:
+                continue
+            i = self._idx(p["id"], p["name"], p.get("clan", ""))
+            row = [i, *p["stats"], p.get("level", 0), p.get("loadout", "")]
+            if self.last_stats.get(i) != row:
+                self.last_stats[i] = row
+                rows.append(row)
+        if rows:
+            line = {"t": round(now - self.start_ts, 1), "s": rows}
+            self.stats_f.write(json.dumps(line, separators=(",", ":"), ensure_ascii=False) + "\n")
+
     def add_event(self, ev: dict) -> None:
         ev = dict(ev)
         ev["t"] = round(ev.pop("ts") - self.start_ts, 1)
@@ -151,6 +170,7 @@ class MatchWriter:
     def flush(self) -> None:
         self.frames_f.flush()
         self.events_f.flush()
+        self.stats_f.flush()
         if self._players_dirty:
             _write_json(self.dir / "players.json", self.players)
             self._players_dirty = False
@@ -164,6 +184,7 @@ class MatchWriter:
         self.flush()
         self.frames_f.close()
         self.events_f.close()
+        self.stats_f.close()
         if self.meta["frames"] == 0:
             # Nobody on the map (empty server, or stopped right away): nothing to replay
             shutil.rmtree(self.dir, ignore_errors=True)
@@ -173,6 +194,7 @@ class MatchWriter:
         self.meta["status"] = status
         self.meta["bytes_frames"] = _compress(self.dir / "frames.jsonl")
         self.meta["bytes_events"] = _compress(self.dir / "events.jsonl")
+        self.meta["bytes_stats"] = _compress(self.dir / "stats.jsonl")
         self.save_meta()
         return self.meta
 
@@ -196,6 +218,7 @@ def finalize_interrupted(server_dir: Path) -> list:
                 meta_path.stat().st_mtime, timezone.utc).isoformat()
             meta["bytes_frames"] = _compress(d / "frames.jsonl")
             meta["bytes_events"] = _compress(d / "events.jsonl")
+            meta["bytes_stats"] = _compress(d / "stats.jsonl")
             _write_json(meta_path, meta)
             fixed.append(d.name)
     return fixed

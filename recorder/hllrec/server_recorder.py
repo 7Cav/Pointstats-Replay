@@ -21,14 +21,20 @@ from .crcon import Crcon, CrconError
 from .match_writer import MatchWriter, apply_retention, finalize_interrupted
 
 GAMESTATE_EVERY = 15        # seconds
-SLOW_SECONDS = 1.5          # response slower than this = CRCON under load
-BACKOFF_STEPS = [2, 5, 10]  # seconds between position reads
+SLOW_SECONDS = 2.0          # response slower than this = CRCON under load
+BACKOFF_STEPS = [1, 2, 5, 10]  # seconds between position reads (1 s normally: catches every CRCON update)
 ERROR_PAUSE = 30            # seconds to wait after 3 errors in a row
 IDLE_CLOSE = 30 * 60        # close a match after 30 min without any position change
 
 # Log actions we keep. Chat and admin messages are not stored.
 KEEP_ACTIONS = {"KILL", "TEAM KILL", "CONNECTED", "DISCONNECTED", "TEAMSWITCH",
                 "MATCH START", "MATCH ENDED"}
+
+
+# Scoreboard fields kept from CRCON's team view, in this order (see match_writer.add_stats)
+STAT_KEYS = ("kills", "deaths", "team_kills", "vehicle_kills", "vehicles_destroyed",
+             "combat", "offense", "defense", "support")
+STATS_EVERY = 15            # seconds between scoreboard snapshots (only changes are written)
 
 
 def extract_players(view: dict) -> list:
@@ -54,6 +60,10 @@ def extract_players(view: dict) -> list:
                     "squad": p.get("unit_name") or squad,
                     "role": p.get("role"),
                     "pos": (float(wp.get("x", 0)), float(wp.get("y", 0)), float(wp.get("z", 0))),
+                    # in-game scoreboard (the same numbers players see in game)
+                    "stats": tuple(int(p.get(k) or 0) for k in STAT_KEYS),
+                    "loadout": p.get("loadout") or "",
+                    "level": int(p.get("level") or 0),
                 })
     return out
 
@@ -84,6 +94,7 @@ class ServerRecorder(threading.Thread):
         self.ended_map = None       # map that just ended: don't reopen it
         self.next_state = 0.0
         self.block_first_map = False  # started between matches: wait for MATCH START
+        self.last_stats = 0.0
 
     # ---- helpers ---------------------------------------------------------
     def _sleep(self, seconds: float) -> bool:
@@ -177,8 +188,12 @@ class ServerRecorder(threading.Thread):
             return  # same answer as last time (CRCON cache): nothing new
         self.last_view_sig = sig
         if self.match and players:
-            if self.match.add_frame(time.time(), players):
-                self.last_change = time.time()
+            now = time.time()
+            if self.match.add_frame(now, players):
+                self.last_change = now
+            if now - self.last_stats >= STATS_EVERY:
+                self.match.add_stats(now, players)
+                self.last_stats = now
 
     # ---- logs ------------------------------------------------------------------
     def _new_log_lines(self) -> list:
