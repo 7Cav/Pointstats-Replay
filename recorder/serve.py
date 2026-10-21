@@ -77,6 +77,48 @@ def server_list() -> list:
     return out
 
 
+def storage_report() -> dict:
+    """Disk space used by the recordings (per match and per server), the caches, and what is left."""
+    import shutil
+    def size(path: Path) -> int:
+        if path.is_file():
+            return path.stat().st_size
+        return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) if path.exists() else 0
+    matches, servers = [], {}
+    if DATA.exists():
+        for meta_path in DATA.glob("*/*/meta.json"):
+            d = meta_path.parent
+            try:
+                m = json.loads(meta_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                m = {}
+            files = {f.name: f.stat().st_size for f in d.iterdir() if f.is_file()}
+            part = lambda key: sum(v for k, v in files.items() if k.startswith(key))
+            row = {"server": d.parent.name, "id": d.name, "map": m.get("map_name"), "mode": m.get("game_mode"),
+                   "start": m.get("start_utc"), "duration": m.get("duration_s") or 0, "players": m.get("players") or 0,
+                   "status": m.get("status"), "bytes": sum(files.values()), "positions": part("frames"),
+                   "events": part("events"), "scoreboard": part("stats") + part("teams"), "other": part("meta") + part("players")}
+            matches.append(row)
+            sv = servers.setdefault(row["server"], {"server": row["server"], "name": ENV.get(f"SERVER_NAME_{row['server']}", row["server"]),
+                                                    "matches": 0, "bytes": 0, "hours": 0.0, "first": row["start"], "last": row["start"]})
+            sv["matches"] += 1
+            sv["bytes"] += row["bytes"]
+            sv["hours"] += row["duration"] / 3600
+            sv["first"] = min(filter(None, [sv["first"], row["start"]]), default=None)
+            sv["last"] = max(filter(None, [sv["last"], row["start"]]), default=None)
+    data_root = DATA.parent
+    disk = shutil.disk_usage(data_root if data_root.exists() else ROOT)
+    return {
+        "matches": sorted(matches, key=lambda r: (r["start"] or ""), reverse=True),
+        "servers": sorted(servers.values(), key=lambda v: v["server"]),
+        "recordings": sum(r["bytes"] for r in matches),
+        "caches": {"Replay pages (rebuilt when needed)": size(CACHE), "Hall of fame summaries": size(data_root / "summaries"),
+                   "Maps page": size(data_root / "tacmap.html")},
+        "disk": {"total": disk.total, "free": disk.free},
+        "keep": int(ENV.get("KEEP_MATCHES", 50) or 0),
+    }
+
+
 def match_dir(server: str, match: str) -> Path | None:
     """The folder of one match, only if it really is one inside data/matches."""
     d = (DATA / server / match).resolve()
@@ -263,6 +305,10 @@ class Handler(BaseHTTPRequestHandler):
                 if me["role"] != "admin":
                     return self.send(403, b"Admins only", "text/plain; charset=utf-8")
                 return self.page("admin.html")
+            if parts == ["api", "admin", "storage"]:
+                if me["role"] != "admin":
+                    return self.json({"error": "Admins only."}, 403)
+                return self.json(storage_report())
             if parts == ["api", "admin", "users"]:
                 if me["role"] != "admin":
                     return self.json({"error": "Admins only."}, 403)

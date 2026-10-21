@@ -35,6 +35,18 @@
   .msg.ok { display: block; background: rgba(62,207,110,.12); border: 1px solid rgba(62,207,110,.4); color: #9fe2a6; }
   .note { color: var(--faint); font-size: 12px; margin-top: 8px; }
   .faint { color: var(--faint); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .tile .v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tile .l { color: var(--muted); font-size: 12px; }
+  table.num td, table.num th { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.num td:first-child, table.num th:first-child, table.num td.txt, table.num th.txt { text-align: left; }
+  table.num th { cursor: pointer; } table.num th.sorted { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  table.num tbody tr:hover td { background: #1b211c; }
+  .tblwrap { overflow-x: auto; max-height: 520px; overflow-y: auto; }
+  .tblwrap thead th { position: sticky; top: 0; background: var(--panel); }
+  .bar { height: 6px; border-radius: 3px; background: #2c342e; overflow: hidden; display: flex; min-width: 80px; }
+  .bar span { display: block; height: 6px; }
 </style>
 </head>
 <body>
@@ -53,6 +65,8 @@
   </form>
   <h2>Accounts</h2>
   <div class="card" style="padding:4px 8px"><table><thead><tr><th>Login</th><th>Role</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+  <h2>Storage <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:400">— size of the recordings on this computer</span></h2>
+  <div id="storage"><div class="faint">Loading…</div></div>
 </main>
 <script src="/auth.js"></script>
 <script>
@@ -93,6 +107,41 @@ $('newf').onsubmit = async e => {
   catch (er) { msg('err', er.message); }
 };
 load();
+// ---------- storage ----------
+const size = b => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' KB';
+const dur = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.round(s / 60) + ' min';
+const PART = [['positions', '#c98500', 'Positions'], ['events', '#9085e9', 'Events'], ['scoreboard', '#199e70', 'Scoreboard & squads']];
+async function storage() {
+  const r = await fetch('/api/admin/storage'); if (!r.ok) { $('storage').innerHTML = '<div class="faint">Could not read the storage.</div>'; return; }
+  const d = await r.json(), M = d.matches, cache = Object.values(d.caches).reduce((a, b) => a + b, 0);
+  const per = M.length ? d.recordings / M.length : 0, hours = M.reduce((n, m) => n + m.duration, 0) / 3600;
+  let h = '<div class="tiles">' + [
+    [size(d.recordings), `recordings (${M.length} matches)`], [size(per), 'average per match'], [hours ? size(d.recordings / hours) : '–', 'per hour of match'],
+    [size(cache), 'caches (rebuilt automatically)'], [size(d.disk.free), `free on the disk (of ${size(d.disk.total)})`],
+    [d.keep ? size(per * d.keep * Math.max(1, d.servers.length)) : '–', `when full: ${d.keep} matches kept per server`],
+  ].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('') + '</div>';
+  h += `<div class="card" style="padding:4px 8px;margin-bottom:10px"><table class="num"><thead><tr><th>Server</th><th>Matches</th><th>Hours recorded</th><th>Size</th><th>Average per match</th><th>Kept at most</th><th class="txt">Recorded from</th></tr></thead><tbody>` +
+    d.servers.map(s => `<tr><td><b>${esc(s.server)}</b> <span class="faint">${esc(s.name !== s.server ? s.name : '')}</span></td><td>${s.matches}</td><td>${s.hours.toFixed(1)}</td><td>${size(s.bytes)}</td><td>${size(s.bytes / s.matches)}</td><td>${d.keep || '–'}</td><td class="txt">${s.first ? new Date(s.first).toLocaleDateString() : ''}</td></tr>`).join('') +
+    `</tbody></table><div class="note" style="margin:6px 8px">Caches: ${Object.entries(d.caches).map(([k, v]) => `${esc(k)} ${size(v)}`).join(' · ')}. They can be deleted at any time (folders data/replays and data/summaries), the site rebuilds them.</div></div>`;
+  h += `<div class="card" style="padding:4px 8px"><div class="note" style="margin:6px 8px">Each match: ${PART.map(([k, c, l]) => `<span style="color:${c}">■</span> ${l}`).join(' &nbsp; ')} · click a column to sort, a row to open the replay</div>
+    <div class="tblwrap"><table class="num" id="stbl"></table></div></div>`;
+  $('storage').innerHTML = h;
+  const cols = [['Date', m => m.start || '', m => m.start ? new Date(m.start).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '–'], ['Server', m => m.server, m => esc(m.server), 'txt'],
+    ['Map', m => m.map || '', m => esc(m.map || '?') + (m.mode && m.mode !== 'warfare' ? ` <span class="faint">${esc(m.mode)}</span>` : '') + (m.status === 'recording' ? ' <span class="tag">recording</span>' : ''), 'txt'],
+    ['Length', m => m.duration, m => dur(m.duration)], ['Players', m => m.players, m => m.players],
+    ['Positions', m => m.positions, m => size(m.positions)], ['Events', m => m.events, m => size(m.events)], ['Scoreboard', m => m.scoreboard, m => size(m.scoreboard)],
+    ['Total', m => m.bytes, m => `<b>${size(m.bytes)}</b>`], ['', m => m.bytes, m => `<div class="bar" title="${PART.map(([k, , l]) => `${l} ${size(m[k])}`).join(' · ')}">${PART.map(([k, c]) => `<span style="width:${(100 * m[k] / Math.max(1, M.reduce((a, x) => Math.max(a, x.bytes), 1))).toFixed(1)}%;background:${c}"></span>`).join('')}</div>`]];
+  let sk = 0, dir = -1;
+  const draw = () => {
+    const rows = M.slice().sort((a, b) => { const x = cols[sk][1](a), y = cols[sk][1](b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
+    $('stbl').innerHTML = '<thead><tr>' + cols.map((c, k) => `<th data-k="${k}" class="${c[3] || ''} ${k === sk ? 'sorted' : ''}">${c[0]}</th>`).join('') + '</tr></thead><tbody>' +
+      rows.map(m => `<tr data-href="/replay/${encodeURIComponent(m.server)}/${encodeURIComponent(m.id)}" style="cursor:pointer">` + cols.map(c => `<td class="${c[3] || ''}">${c[2](m)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+    $('stbl').querySelectorAll('th').forEach(th => th.onclick = () => { const k = +th.dataset.k; dir = k === sk ? -dir : -1; sk = k; draw(); });
+    $('stbl').querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => location.href = tr.dataset.href);
+  };
+  draw();
+}
+storage();
 </script>
 </body>
 </html>
