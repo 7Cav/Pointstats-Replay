@@ -34,7 +34,7 @@ def _read_env_file() -> dict:
                 k, v = line.split("=", 1)
                 values[k.strip()] = v.strip().strip('"').strip("'")
     # Real environment variables win (useful in Docker)
-    values.update({k: v for k, v in os.environ.items() if k.startswith(("CRCON_", "GAME_", "SERVERS", "SERVER_NAME_", "POLL_", "LOG_", "DATA_", "KEEP_", "WEB_"))})
+    values.update({k: v for k, v in os.environ.items() if k.startswith(("CRCON_", "GAME_", "SERVERS", "SERVER_NAME_", "POLL_", "LOG_", "DATA_", "KEEP_", "WEB_", "PUBLIC_"))})
     return values
 
 

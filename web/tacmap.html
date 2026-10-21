@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HLL Maps</title>
+<title>Your Maps</title>
 <style>
   :root {
     --bg: #0f1210; --panel: #171b18; --panel-2: #1f2521; --line: #2c342e;
@@ -74,11 +74,25 @@
   canvas.drag { cursor: grabbing; }
   #tip { position: absolute; pointer-events: none; background: rgba(15,18,16,.95); border: 1px solid var(--line);
     border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; white-space: nowrap; }
+  .brand { font-weight: 700; font-size: 15px; letter-spacing: .02em; padding: 6px 4px; }
+  .brand small { color: var(--faint); font-weight: 500; margin-left: 8px; font-size: 12px; }
+  #saveBox input { width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  #saveBox input:focus { outline: 1px solid var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+  .smsg { font-size: 12px; margin-top: 6px; min-height: 1em; color: var(--muted); }
+  .smsg.err { color: #ffb4ae; } .smsg.ok { color: #9fe2a6; }
+  .saved { margin-top: 8px; display: grid; gap: 4px; }
+  .sv { display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: center; padding: 6px 8px; background: #191e1a; border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+  .sv:hover { border-color: #46524a; } .sv.on { border-color: var(--accent); }
+  .sv b { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sv span { color: var(--faint); font-size: 11.5px; }
+  .sv button { padding: 2px 7px; min-width: 0; color: var(--muted); background: transparent; border-color: transparent; }
+  .sv button:hover { color: #ffb4ae; border-color: var(--line); }
   @media (max-width: 800px) { .app { grid-template-columns: 1fr; grid-template-rows: 1fr 320px; } aside { order: 2; border-right: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
 <body>
-<header><nav class="nav" id="nav"><a href="/">HLL Match Replays</a><a href="/hof">HLL Hall of fame</a><a class="on" href="/maps">HLL Maps</a></nav></header>
+<header><nav class="nav" id="nav"><a href="/">7Cav Match Replays</a><a href="/hof">Servers Hall of fame</a><a class="on" href="/maps">Your Maps</a></nav></header>
 <div class="app">
 <aside>
   <select id="mapSel"></select>
@@ -108,6 +122,17 @@
   <h2>Drawings</h2>
   <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label></div>
   <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets; in ✋ mode, drag a placed asset to move it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
+
+  <div id="savedSec" style="display:none">
+    <h2>Your saved maps</h2>
+    <div id="saveBox">
+      <input id="saveName" maxlength="80" placeholder="Name of this map">
+      <div class="row" style="margin-top:6px"><button id="saveNew" class="primary">Save</button><button id="saveUpd" style="display:none"></button></div>
+      <div class="smsg" id="saveMsg"></div>
+    </div>
+    <div class="hint" style="margin-top:2px">Saves the map, the strongpoints, the sector owners, the assets and the drawings. Only you see your saved maps.</div>
+    <div class="saved" id="savedList"></div>
+  </div>
 
   <h2>Export</h2>
   <div class="row"><button id="png">Save as PNG</button><button id="link">Copy link</button></div>
@@ -141,6 +166,8 @@
 
 <script>
 const DATA = /*__TACMAP__*/null;
+// the public address (maps.pointstats.com) serves this same page with PUBLIC = true: no login, no saving
+const PUBLIC = /*__PUBLIC__*/false;
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const OWN = { U: 'allies', A: 'axis', N: 'neutral' };
@@ -175,7 +202,7 @@ function setScore(us, nva) {
 function score() { return { us: st.owner.filter(o => o === 'U').length, nva: st.owner.filter(o => o === 'A').length }; }
 
 function loadMap(id, keepState) {
-  M = mapById(id);
+  M = mapById(id); $('mapSel').value = M.id;
   if (!keepState || !st || st.map !== M.id) {
     st = { map: M.id, active: M.sectors.map(() => 1), owner: M.sectors.map(() => 'N') };
     setScore(2, 2);
@@ -186,6 +213,7 @@ function loadMap(id, keepState) {
   img.onload = () => { fit(); render(); };
   img.src = M.image;
   panel();
+  if (typeof defaultName === 'function') defaultName();
 }
 
 // ---------- coordinates ----------
@@ -605,8 +633,70 @@ function readHash() {
   return { map: m.id, active: m.sectors.map((s, i) => Math.min(s.strongpoints.length - 1, +sp[i] || 0)), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
 }
 
+// ---------- saved maps (Your Maps, logged-in users only) ----------
+let SAVED = [], curSaved = null, nameTouched = false;
+function defaultName() {
+  if (!M || nameTouched || curSaved) return;
+  $('saveName').value = `${M.name} · ${new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+}
+const smsg = (cls, text) => { const m = $('saveMsg'); m.className = 'smsg ' + cls; m.textContent = text; };
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) } : { credentials: 'same-origin' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Not done.');
+  return d;
+}
+const mapName = id => (DATA.maps.find(m => m.id === id) || {}).name || id;
+function renderSaved() {
+  $('saveUpd').style.display = curSaved ? '' : 'none';
+  if (curSaved) $('saveUpd').textContent = 'Update “' + (curSaved.name.length > 22 ? curSaved.name.slice(0, 21) + '…' : curSaved.name) + '”';
+  $('saveNew').textContent = curSaved ? 'Save as new' : 'Save';
+  $('savedList').innerHTML = SAVED.length ? SAVED.map(m => `<div class="sv ${curSaved && curSaved.id === m.id ? 'on' : ''}" data-id="${esc(m.id)}" title="Open this map">
+      <div><b>${esc(m.name)}</b><span>${esc(mapName(m.map))} · ${new Date(m.updated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${m.items} item${m.items === 1 ? '' : 's'}</span></div>
+      <button data-del="${esc(m.id)}" title="Delete this saved map">✕</button></div>`).join('') : '<div class="hint" style="margin:0">Nothing saved yet.</div>';
+  $('savedList').querySelectorAll('.sv').forEach(el => el.onclick = e => { if (!e.target.dataset.del) openSaved(el.dataset.id); });
+  $('savedList').querySelectorAll('button[data-del]').forEach(b => b.onclick = async () => {
+    const m = SAVED.find(x => x.id === b.dataset.del); if (!m || !confirm(`Delete the saved map “${m.name}”?`)) return;
+    try { await api('/api/mymaps/' + encodeURIComponent(m.id) + '/delete', {}); if (curSaved && curSaved.id === m.id) { curSaved = null; nameTouched = false; defaultName(); }
+      await loadSaved(); smsg('ok', 'Deleted.'); } catch (err) { smsg('err', err.message); }
+  });
+}
+async function loadSaved() { SAVED = (await api('/api/mymaps')).maps; renderSaved(); }
+async function openSaved(id) {
+  let m; try { m = await api('/api/mymaps/' + encodeURIComponent(id)); } catch (err) { return smsg('err', err.message); }
+  if (!DATA.maps.some(x => x.id === m.map)) return smsg('err', 'This map is not available any more.');
+  const now = DRAW[m.map] || [];
+  if (now.length && JSON.stringify(now) !== JSON.stringify(m.shapes) && !confirm(`Opening “${m.name}” replaces the drawings now on ${mapName(m.map)} in this browser. Continue?`)) return;
+  const map = mapById(m.map);
+  st = { map: map.id, active: map.sectors.map((s, i) => Math.min(s.strongpoints.length - 1, Math.max(0, m.active[i] ?? 1))), owner: map.sectors.map((s, i) => m.owner[i] || 'N') };
+  DRAW[map.id] = JSON.parse(JSON.stringify(m.shapes || [])); saveDrawings();
+  curSaved = { id: m.id, name: m.name }; $('saveName').value = m.name;
+  $('mapSel').value = map.id; loadMap(map.id, true);
+  renderSaved(); smsg('', `Opened “${m.name}”.`);
+}
+async function doSave(asNew) {
+  const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return smsg('err', 'Give the map a name.'); }
+  const body = { name, map: st.map, active: st.active, owner: st.owner, shapes: DRAW[st.map] || [] };
+  if (!asNew && curSaved) body.id = curSaved.id;
+  try { const r = await api('/api/mymaps', body); curSaved = { id: r.id, name: r.name }; await loadSaved(); smsg('ok', asNew || !body.id ? 'Saved.' : 'Updated.'); }
+  catch (err) { smsg('err', err.message); }
+}
+async function initSaved() {
+  if (PUBLIC || !location.protocol.startsWith('http')) return;
+  try { const r = await fetch('/api/me', { credentials: 'same-origin' }); if (!r.ok) return; } catch { return; }
+  $('savedSec').style.display = '';
+  $('saveName').addEventListener('input', () => { nameTouched = true; });
+  $('saveName').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') doSave(!curSaved); });
+  $('saveNew').onclick = () => doSave(true);
+  $('saveUpd').onclick = () => doSave(false);
+  $('mapSel').addEventListener('change', () => { curSaved = null; nameTouched = false; defaultName(); renderSaved(); });
+  defaultName();
+  try { await loadSaved(); } catch (err) { smsg('err', err.message); }
+}
+
 // ---------- start ----------
-if (!location.protocol.startsWith('http')) $('nav').innerHTML = '<a class="on">HLL Maps</a>';
+if (PUBLIC) { $('nav').outerHTML = '<div class="brand">HLL Vietnam Maps<small>plan, draw, export</small></div>'; document.title = 'HLL Vietnam Maps'; }
+else if (!location.protocol.startsWith('http')) $('nav').innerHTML = '<a class="on">Your Maps</a>';
 if (!DATA) { document.body.innerHTML = '<p style="padding:24px">No map data. Build with: python recorder/tools/build_tacmap.py</p>'; }
 else {
   $('mapSel').innerHTML = DATA.maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
@@ -614,8 +704,9 @@ else {
   const fromHash = readHash();
   if (fromHash) { st = fromHash; $('mapSel').value = st.map; loadMap(st.map, true); } else loadMap(DATA.default || DATA.maps[0].id);
   window.addEventListener('resize', resize); resize();
+  initSaved();
 }
 </script>
-<script>if (location.protocol.startsWith("http")) { const sc = document.createElement("script"); sc.src = "/auth.js"; document.body.appendChild(sc); }</script>
+<script>if (location.protocol.startsWith("http") && !PUBLIC) { const sc = document.createElement("script"); sc.src = "/auth.js"; document.body.appendChild(sc); }</script>
 </body>
 </html>

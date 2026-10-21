@@ -69,5 +69,12 @@ Each match is saved in `data/matches/<server>/<date>_<map>/`:
 - `stats.jsonl.xz` (the game's scoreboard every 15 s)
 - `teams.jsonl.xz` (commanders, each squad's type, leader and scores, the server queue, every 15 s)
 
-The website has three tabs: **HLL Match Replays**, **HLL Hall of fame** (stats over every recorded match,
-built from `data/summaries/`, which is made automatically) and **HLL Maps**.
+The website has three tabs: **7Cav Match Replays**, **Servers Hall of fame** (stats over every recorded match,
+built from `data/summaries/`, which is made automatically) and **Your Maps**.
+In **Your Maps**, each logged-in user can save a map (strongpoints, sector owners, assets, drawings) under a name
+and open it again later. Saved maps are kept per user in `data/usermaps/<login>.json` (not a cache: back it up).
+
+### Public maps page (optional)
+With `PUBLIC_MAPS_PORT=8081` in `.env`, the website also answers on that port with the maps page alone,
+for everyone: no login, no saving, no link to the private pages, PNG export and shareable links only.
+Point a public hostname (e.g. `maps.pointstats.com`) to `http://localhost:8081` in the Cloudflare Tunnel.

@@ -6,8 +6,9 @@ Usage, from the project folder:
 Pages:
   /                         home: the servers, then each server's matches
   /replay/<server>/<match>  the replay (add ?download=1 to save it as one .html file)
-  /maps                     HLL Maps: the interactive tactical map (with drawing tools)
-  /hof                      HLL Hall of fame: stats over every recorded match
+  /maps                     Your Maps: the interactive tactical map (with drawing tools)
+  /hof                      Servers Hall of fame: stats over every recorded match
+  /api/mymaps               the maps each user saved from Your Maps (data/usermaps/<login>.json)
 
 It only reads the files in data/; it never talks to CRCON or the game servers.
 Every page needs a login. Accounts are made in the admin panel (/admin); the first
@@ -19,10 +20,15 @@ Settings (.env, all optional):
   SERVER_NAME_VN1=7Cav Vietnam #1     (display name of each server)
   WEB_SECURE_COOKIES=1                (set it once the site is served over https)
   WEB_TRUST_PROXY=1                   (behind Cloudflare: read the visitor's address from CF-Connecting-IP)
+  PUBLIC_MAPS_PORT=8081               (optional second address: the maps page alone, for everyone,
+                                       no login, no saving, PNG export only; e.g. maps.pointstats.com)
 """
 
 import json
 import logging
+import os
+import re
+import secrets
 import sys
 import threading
 from datetime import datetime, timezone
@@ -54,6 +60,8 @@ COOKIE = "hll_session"
 SECURE = ENV.get("WEB_SECURE_COOKIES") == "1"
 TRUST_PROXY = ENV.get("WEB_TRUST_PROXY") == "1"
 PUBLIC = {("favicon.ico",), ("login",), ("auth.js",)}
+USERMAPS = ROOT / "data" / "usermaps"
+MAX_SAVED_MAPS = 200
 _lock = threading.Lock()
 FAVICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#d9b44a"/></svg>'
 
@@ -114,6 +122,7 @@ def storage_report() -> dict:
         "recordings": sum(r["bytes"] for r in matches),
         "caches": {"Replay pages (rebuilt when needed)": size(CACHE), "Hall of fame summaries": size(data_root / "summaries"),
                    "Maps page": size(data_root / "tacmap.html")},
+        "saved_maps": size(USERMAPS),
         "disk": {"total": disk.total, "free": disk.free},
         "keep": int(ENV.get("KEEP_MATCHES", 50) or 0),
     }
@@ -211,6 +220,108 @@ def tacmap_html() -> bytes:
     return out.read_bytes()
 
 
+_public_cache = {}
+
+
+def public_tacmap_html() -> bytes:
+    """The same maps page for the public address: no login, no saving, no links to the private pages."""
+    html = tacmap_html()
+    key = (len(html), build_tacmap.OUT.stat().st_mtime)
+    if _public_cache.get("key") != key:
+        _public_cache["html"] = html.replace(b"/*__PUBLIC__*/false", b"true", 1)
+        _public_cache["key"] = key
+    return _public_cache["html"]
+
+
+# ---- maps saved by the users (Your Maps) ------------------------------------------
+_maps_lock = threading.Lock()
+MAP_ID_RE = re.compile(r"^[a-z0-9_-]{1,24}$")
+
+
+def usermaps_file(username: str) -> Path:
+    # logins are 3-32 letters, digits, dot, dash or underscore (checked when the account is made)
+    if not re.fullmatch(r"[A-Za-z0-9._-]{3,32}", username) or username.startswith("."):
+        raise ValueError("bad login")
+    return USERMAPS / f"{username.lower()}.json"
+
+
+def load_usermaps(username: str) -> list:
+    f = usermaps_file(username)
+    try:
+        return json.loads(f.read_text(encoding="utf-8")).get("maps", [])
+    except (OSError, ValueError):
+        return []
+
+
+def store_usermaps(username: str, maps: list) -> None:
+    f = usermaps_file(username)
+    USERMAPS.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"maps": maps}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, f)
+
+
+def clean_saved_map(data: dict) -> dict:
+    """Keep only the expected fields, with sane sizes."""
+    name = str(data.get("name") or "").strip()[:80]
+    if not name:
+        raise AuthError("Give the map a name.")
+    map_id = str(data.get("map") or "")
+    if not MAP_ID_RE.match(map_id):
+        raise AuthError("Unknown map.")
+    active = data.get("active") or []
+    owner = data.get("owner") or []
+    shapes = data.get("shapes") or []
+    if not (isinstance(active, list) and isinstance(owner, list) and isinstance(shapes, list)):
+        raise AuthError("Bad map data.")
+    if len(active) > 12 or len(owner) > 12 or len(shapes) > 5000:
+        raise AuthError("Too many drawings to save.")
+    active = [int(a) for a in active]
+    owner = [o if o in ("U", "A", "N") else "N" for o in owner]
+    return {"name": name, "map": map_id, "active": active, "owner": owner, "shapes": shapes}
+
+
+def saved_summary(m: dict) -> dict:
+    return {k: m.get(k) for k in ("id", "name", "map", "created", "updated")} | {"items": len(m.get("shapes") or [])}
+
+
+class PublicHandler(BaseHTTPRequestHandler):
+    """Second address: only the maps page, for everyone."""
+    server_version = "hll-maps"
+
+    def log_message(self, fmt, *args):
+        ip = self.headers.get("CF-Connecting-IP") if TRUST_PROXY and self.headers.get("CF-Connecting-IP") else self.client_address[0]
+        log.info("[public] %s %s", ip, fmt % args)
+
+    def send(self, code: int, body: bytes, ctype: str):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        try:
+            if path in ("/", "/index.html", "/maps"):
+                return self.send(200, public_tacmap_html(), "text/html; charset=utf-8")
+            if path == "/favicon.ico":
+                return self.send(200, FAVICON, "image/svg+xml")
+            return self.send(404, b"Not found", "text/plain; charset=utf-8")
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            log.exception("Error on public %s", self.path)
+            self.send(500, b"Server error", "text/plain; charset=utf-8")
+
+    def do_POST(self):
+        self.send(405, b"Not allowed", "text/plain; charset=utf-8")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "hll-match-recorder"
 
@@ -264,9 +375,9 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get("Host") or ""
         return bool(host) and urlparse(origin).netloc == host
 
-    def body(self) -> bytes:
+    def body(self, limit: int = 20000) -> bytes:
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 20000:
+        if n > limit:
             raise ValueError("too big")
         return self.rfile.read(n)
 
@@ -339,6 +450,14 @@ class Handler(BaseHTTPRequestHandler):
                     reload_builders()
                     data = hof.hall_of_fame(DATA, names, srv)
                 return self.json(data)
+            if parts == ["api", "mymaps"]:
+                with _maps_lock:
+                    maps = load_usermaps(me["username"])
+                return self.json({"maps": [saved_summary(m) for m in sorted(maps, key=lambda m: m.get("updated") or "", reverse=True)]})
+            if len(parts) == 3 and parts[:2] == ["api", "mymaps"]:
+                with _maps_lock:
+                    m = next((m for m in load_usermaps(me["username"]) if m.get("id") == parts[2]), None)
+                return self.json(m) if m else self.json({"error": "Not found."}, 404)
             if parts == ["tacmap"]:
                 return self.send(301, b"", "text/plain", {"Location": "/maps"})
             if parts == ["maps"]:
@@ -356,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not self.same_origin():
                 return self.json({"error": "Refused (request from another site)."}, 403)
-            raw = self.body()
+            raw = self.body(3_000_000 if parts[:2] == ["api", "mymaps"] else 20000)
             if parts == ["login"]:
                 form = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
                 nxt = form.get("next") or "/"
@@ -382,6 +501,29 @@ class Handler(BaseHTTPRequestHandler):
                 AUTH.update(me["username"], password=data.get("new", ""))
                 token = AUTH.login(me["username"], data.get("new", ""), self.ip())   # stay logged in on this browser
                 return self.json({"ok": True}, extra={"Set-Cookie": self.cookie(token, 14 * 86400)})
+            if parts[:2] == ["api", "mymaps"]:
+                now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                with _maps_lock:
+                    maps = load_usermaps(me["username"])
+                    if len(parts) == 4 and parts[3] == "delete":
+                        maps = [m for m in maps if m.get("id") != parts[2]]
+                        store_usermaps(me["username"], maps)
+                        return self.json({"ok": True})
+                    if len(parts) != 2:
+                        return self.not_found()
+                    clean = clean_saved_map(data)
+                    old = next((m for m in maps if data.get("id") and m.get("id") == data.get("id")), None)
+                    if old:
+                        old.update(clean, updated=now)
+                        saved = old
+                    else:
+                        if len(maps) >= MAX_SAVED_MAPS:
+                            return self.json({"error": f"You already have {MAX_SAVED_MAPS} saved maps: delete some first."}, 400)
+                        saved = {"id": secrets.token_hex(6), **clean, "created": now, "updated": now}
+                        maps.append(saved)
+                    store_usermaps(me["username"], maps)
+                log.info("%s saved the map '%s'", me["username"], saved["name"])
+                return self.json(saved_summary(saved))
             if parts[:3] == ["api", "admin", "users"]:
                 if me["role"] != "admin":
                     return self.json({"error": "Admins only."}, 403)
@@ -420,6 +562,11 @@ def main() -> None:
     httpd = ThreadingHTTPServer((host, port), Handler)
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
     log.info("Replay website on http://%s:%d  (Ctrl+C to stop)  matches from %s", shown, port, DATA)
+    if ENV.get("PUBLIC_MAPS_PORT"):
+        pport = int(ENV["PUBLIC_MAPS_PORT"])
+        public = ThreadingHTTPServer((host, pport), PublicHandler)
+        threading.Thread(target=public.serve_forever, daemon=True).start()
+        log.info("Public maps page (no login) on http://%s:%d", shown, pport)
     if not AUTH.has_users():
         log.warning("No account yet: create the first admin with  python recorder/manage_users.py create-admin <login>")
     try:
