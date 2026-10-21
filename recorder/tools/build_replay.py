@@ -142,6 +142,11 @@ def render(folder: Path) -> str:
     from mapdata import data_uri
     ev_dir = MAPS / "icons" / "events"
     tac["marks"] = {f.stem: data_uri(f) for f in sorted(ev_dir.glob("*.png"))} if ev_dir.exists() else {}
+    # game icons for spawn points, vehicles and supplies (recoloured to the team colours in the page)
+    tac["assets"] = {n: data_uri(MAPS / "icons" / f"{n}.png") for n in (
+        "us-garrison", "nva-garrison", "us-outpost", "nva-outpost", "tunnel", "supplies",
+        "us-tank", "nva-tank", "us-boat", "nva-boat", "transport-helicopter",
+        "us-transport-truck", "nva-transport-truck") if (MAPS / "icons" / f"{n}.png").exists()}
     role_dir = MAPS / "icons" / "roles"
     # roles.json: game role -> icon file (the files keep the names they were given)
     role_map = json.loads((role_dir / "roles.json").read_text(encoding="utf-8"))["roles"] if (role_dir / "roles.json").exists() else {}
