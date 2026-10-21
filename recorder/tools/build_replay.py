@@ -10,6 +10,7 @@ Player IDs are left out: only names and clan tags are included.
 """
 
 import base64
+import hashlib
 import json
 import lzma
 import math
@@ -97,6 +98,7 @@ def render(folder: Path) -> str:
     frames = read_lines(folder, "frames.jsonl")
     events = read_lines(folder, "events.jsonl")
     stats = read_lines(folder, "stats.jsonl")   # in-game scoreboard (recordings from 2026-10-15 on)
+    teams = read_lines(folder, "teams.jsonl")   # commanders, squads, server queue (from 2026-10-19 on)
     # While recording, players.json is saved every 30 s: frames may name newer players
     top = max((p[0] for f in frames for p in f["p"]), default=-1)
     top = max([top] + [u[0] for f in frames for u in f.get("u", [])])
@@ -117,6 +119,8 @@ def render(folder: Path) -> str:
             se["w"] = e["w"]
         if e.get("m"):
             se["m"] = e["m"]
+        if e.get("ch"):
+            se["ch"] = e["ch"]
         if e["a"] == "SCORE":
             se["us"], se["nva"] = e.get("us"), e.get("nva")
         slim_events.append(se)
@@ -138,15 +142,22 @@ def render(folder: Path) -> str:
     from mapdata import data_uri
     ev_dir = MAPS / "icons" / "events"
     tac["marks"] = {f.stem: data_uri(f) for f in sorted(ev_dir.glob("*.png"))} if ev_dir.exists() else {}
+    role_dir = MAPS / "icons" / "roles"
+    # roles.json: game role -> icon file (the files keep the names they were given)
+    role_map = json.loads((role_dir / "roles.json").read_text(encoding="utf-8"))["roles"] if (role_dir / "roles.json").exists() else {}
+    tac["roles"] = {r: data_uri(role_dir / f) for r, f in role_map.items() if (role_dir / f).exists()}
 
     replay = {
         "meta": {k: meta.get(k) for k in ("server", "game", "map_id", "map_name", "game_mode",
                                            "start_utc", "end_utc", "duration_s", "score", "status")},
         "map": tac,
-        "players": [{"name": p["name"], "clan": p.get("clan", "")} for p in players],
+        "players": [{"name": p["name"], "clan": p.get("clan", ""), "hk": hashlib.sha1(p["id"].encode()).hexdigest()[:10],
+                     **{k: p[k] for k in ("plat", "hours", "sessions", "level") if p.get(k) is not None}}
+                    for p in players],
         "frames": frames,
         "events": slim_events,
         "stats": stats,
+        "teams": teams,
     }
     html = TEMPLATE.read_text(encoding="utf-8")
     # "</" inside the data (a player name, say) must not close the <script> tag

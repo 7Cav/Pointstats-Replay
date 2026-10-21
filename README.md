@@ -51,4 +51,12 @@ python recorder/tools/inspect_match.py
 ```
 
 Each match is saved in `data/matches/<server>/<date>_<map>/`:
-`meta.json` (map, mode, times, score), `players.json`, `frames.jsonl.xz` (positions), `events.jsonl.xz` (kills, connects, team switches).
+- `meta.json` (map, mode, times, score)
+- `players.json` (name, clan, level, platform, time played on the server)
+- `frames.jsonl.xz` (positions)
+- `events.jsonl.xz` (kills, connects, team switches, votes, admin notices; chat is counted, its text is never saved)
+- `stats.jsonl.xz` (the game's scoreboard every 15 s)
+- `teams.jsonl.xz` (commanders, each squad's type, leader and scores, the server queue, every 15 s)
+
+The website has three tabs: **HLL Match Replays**, **HLL Hall of fame** (stats over every recorded match,
+built from `data/summaries/`, which is made automatically) and **HLL Maps**.

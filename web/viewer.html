@@ -14,7 +14,7 @@
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { overflow-y: auto; }
-  #replay { display: grid; grid-template-rows: auto 1fr auto auto; height: 100vh; }
+  #replay { display: grid; grid-template-rows: auto 1fr auto auto auto; height: 100vh; }
   /* the stats live below the replay: a bar at the bottom and a header button point to them */
   #statsPeek { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 7px 12px; background: #20271f; border-top: 1px solid #3a4a36;
     color: var(--text); font-weight: 600; cursor: pointer; user-select: none; }
@@ -41,6 +41,9 @@
   #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(23,27,24,.92); border: 1px solid var(--line);
     padding: 8px 10px; border-radius: 6px; font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
   #legend b { color: var(--text); font-weight: 600; }
+  #lgClose { position: absolute; top: 3px; right: 3px; min-width: 0; padding: 0 5px; font-size: 11px; line-height: 16px; background: transparent; border: 0; color: var(--faint); }
+  #lgClose:hover { color: var(--text); }
+  #legend { padding-right: 22px; }
   aside { border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 12px; }
   aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 14px 0 6px; }
   aside > h2:first-child { margin-top: 0; }
@@ -53,7 +56,29 @@
   .member:hover { background: var(--panel-2); }
   .member.dead { color: var(--faint); }
   .member.sel { background: #2b3a2f; }
-  .member .role { color: var(--faint); font-size: 11px; }
+  .sqhd { cursor: pointer; display: flex; align-items: center; gap: 6px; border-radius: 4px; }
+  .sqhd:hover { color: var(--text); }
+  .sqhd i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .sqhd i.off { border: 1px dashed #5b665d; }
+  .sqhd .nosl { color: var(--tk); font-size: 10px; border: 1px solid #5a4a22; border-radius: 8px; padding: 0 5px; text-transform: none; letter-spacing: 0; }
+  a.plink { color: var(--text); text-decoration: none; border-bottom: 1px dotted var(--faint); }
+  a.plink:hover { color: var(--accent); }
+  .sqhd .sqt { color: var(--faint); font-size: 10px; text-transform: none; letter-spacing: 0; }
+  .sqh { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); }
+  .sqrow { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+  .sqrow > span { font-size: 11px; font-weight: 700; width: 30px; }
+  .sqc { padding: 2px 7px; min-width: 0; font-size: 11.5px; border-radius: 10px; background: transparent; color: var(--muted); }
+  .sqc.on { font-weight: 700; }
+  .sqopts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; color: var(--muted); font-size: 12px; }
+  .sqopts label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+  .sqopts select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; font: inherit; }
+  .sqopts button { padding: 2px 8px; min-width: 0; font-size: 11.5px; }
+  .member .role { color: var(--faint); font-size: 11px; display: inline-flex; align-items: center; gap: 4px; }
+  img.ri { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; opacity: .85; }
+  .member .role img.ri { margin: 0; order: -1; }
+  .rl img.ri { width: 13px; height: 13px; margin: 0; }
+  #lgRoles { display: grid; grid-template-columns: repeat(6, auto); gap: 2px 10px; padding: 3px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 2px 0; }
+  #lgRoles span { white-space: nowrap; } #lgRoles img.ri { margin-right: 3px; opacity: 1; }
   footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 16px; display: grid; gap: 8px; }
   .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
@@ -63,7 +88,12 @@
   #play { min-width: 76px; font-weight: 600; }
   .time { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 120px; }
   .speeds { display: flex; gap: 4px; margin-left: auto; }
-  .timeline { position: relative; height: 34px; }
+  .timeline { position: relative; height: 40px; }
+  #kmTip { position: fixed; z-index: 30; pointer-events: none; background: rgba(15,18,16,.96); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; max-width: 320px; }
+  .kmlist { display: grid; gap: 1px; margin: 0 0 10px; max-height: 260px; overflow-y: auto; }
+  .kmlist div { display: grid; grid-template-columns: 42px 14px 1fr; gap: 4px; font-size: 12px; color: var(--muted); padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+  .kmlist div:hover { background: var(--panel-2); color: var(--text); }
+  .kmlist .t { color: var(--faint); font-variant-numeric: tabular-nums; }
   .timeline canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .timeline input { position: absolute; inset: 0; width: 100%; margin: 0; opacity: 0; cursor: pointer; }
   .sp-row { display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin: 3px 0; }
@@ -117,7 +147,8 @@
   /* role filter */
   .roles { margin-top: 8px; }
   .roles summary { cursor: pointer; color: var(--muted); font-size: 12px; }
-  .roles .rl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 6px 0 4px; }
+  .roles .rl { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 6px 0 4px; }
+  .roles .rl img.ri { margin-right: 1px; }
   .roles .rl label, .roles .mode label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; cursor: pointer; }
   .roles .mode { display: flex; gap: 12px; margin-top: 4px; }
   /* drawing toolbar */
@@ -184,6 +215,55 @@
   .ctip { position: absolute; pointer-events: none; background: rgba(15,18,16,.96); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; white-space: nowrap; z-index: 2; }
   .ctip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
   @media (max-width: 600px) { .charts { grid-template-columns: 1fr; } }
+  /* ---------- live stats under the map (follow the replay time) ---------- */
+  #live { border-top: 1px solid var(--line); background: #131714; min-width: 0; }
+  .lv-head { display: flex; align-items: center; gap: 10px; padding: 5px 12px; flex-wrap: wrap; }
+  .lv-title { font-weight: 700; font-size: 13px; }
+  .lv-title .when { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .seg { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+  .seg button { padding: 3px 9px; font-size: 12px; border: 0; background: transparent; color: var(--muted); min-width: 0; }
+  .seg button.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
+  .lv-head .sp { flex: 1; }
+  .lv-head .lnk { padding: 3px 9px; font-size: 12px; min-width: 0; }
+  #lvBody { display: flex; gap: 8px; padding: 0 12px 8px; overflow-x: auto; }
+  #live.closed #lvBody { display: none; }
+  .lv-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; flex: 0 0 auto; position: relative; }
+  .lv-card h5 { margin: 0 0 3px; font-size: 12px; font-weight: 650; display: flex; gap: 10px; align-items: baseline; white-space: nowrap; }
+  .lv-card h5 .lg { display: flex; gap: 9px; color: var(--muted); font-weight: 400; font-size: 11.5px; }
+  .lv-card h5 .lg i { display: inline-block; width: 12px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+  .lv-card h5 .lg b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .lv-card svg { display: block; cursor: pointer; }
+  .vs { display: grid; grid-template-columns: repeat(2, 230px); gap: 1px 14px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .vs .hd { display: grid; grid-template-columns: 46px 1fr 46px; font-weight: 700; padding-bottom: 2px; }
+  .vs .row { display: grid; grid-template-columns: 46px 1fr 46px; align-items: center; height: 19px; }
+  .vs .row .a { text-align: right; padding-right: 6px; } .vs .row .b { text-align: left; padding-left: 6px; }
+  .vs .row .lab { position: relative; text-align: center; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .vs .row .lab .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; display: flex; background: #262d27; }
+  .vs .row .lab .bar span { display: block; height: 2px; }
+  .vs .row .win { color: var(--text); font-weight: 700; }
+  .ptiles { display: grid; grid-template-columns: repeat(5, 74px); gap: 4px; }
+  .ptile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 5px; }
+  .ptile b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .ptile span { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+  .pid { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; white-space: nowrap; }
+  .pid .nm { font-weight: 700; font-size: 13px; max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+  .pid .st { font-size: 11px; padding: 1px 6px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .pid .st.alive { color: #9fe2a6; border-color: #36513b; } .pid .st.down { color: var(--tk); border-color: #5a4a22; } .pid .st.dead { color: #ff9b94; border-color: #5a2f2c; }
+  .pid .sub { color: var(--muted); font-size: 11.5px; }
+  .sbm { display: grid; grid-template-columns: repeat(2, 150px); gap: 2px 12px; }
+  .sbm .lab { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .sbm .lab b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .lv-empty { color: var(--faint); font-size: 12px; padding: 8px 0; }
+  /* ---------- player card (stats tab) ---------- */
+  .pc-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 6px; }
+  .pc-head select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; max-width: 320px; }
+  .pc-name { font-size: 20px; font-weight: 750; }
+  .pc-sub { color: var(--muted); }
+  .tile .rk { color: var(--faint); font-size: 11px; font-weight: 400; margin-left: 4px; }
+  .pc-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+  .pc-cols .board ol li { grid-template-columns: 1fr auto; }
+  .sbm.big { grid-template-columns: repeat(2, 1fr); gap: 8px 16px; }
+  table.st.lives td:first-child { color: var(--muted); }
   #empty { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 24px; text-align: center; }
   @media (max-width: 800px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 220px; } aside { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
@@ -192,6 +272,7 @@
 <div id="replay">
 <header>
   <a id="backlink" class="sub" href="/" style="display:none;text-decoration:none">← Matches</a>
+  <a id="hoflink" class="sub" href="/hof" style="display:none;text-decoration:none">Hall of fame</a>
   <h1 id="title">HLL Match Replay</h1>
   <span class="sub" id="subtitle"></span>
   <button class="statsBtn" id="statsBtn" title="Jump to the match statistics below the replay">📊 Match stats ↓</button>
@@ -217,10 +298,11 @@
     <input id="textIn" placeholder="Type, then Enter">
     <div id="tip"></div>
     <div id="notice"></div>
-    <div id="legend">
+    <div id="legend"><button id="lgClose" title="Hide the legend (Show → Legend brings it back)">✕</button>
       <div><b>●</b> soldier &nbsp; <b>◎</b> squad leader &nbsp; <b>★</b> commander</div>
       <div><b>▬</b> tank &nbsp; <b>✚</b> helicopter &nbsp; <b>▭</b> vehicle &nbsp; <b>◗</b> boat <span>(est.)</span></div>
       <div><b>◆</b> spawn point: G garrison/tunnel, OP outpost <span>(est.)</span></div>
+      <div id="lgRoles" style="display:none"></div>
       <div>Scroll to zoom · drag to move · click a soldier or a name for their stats</div>
     </div>
   </div>
@@ -240,6 +322,8 @@
       <label title="Direction each soldier is facing, estimated from movement and shots"><input type="checkbox" id="t-facing"> Facing (est.)</label>
       <label><input type="checkbox" id="t-feed" checked> Kill feed</label>
       <label><input type="checkbox" id="t-draw" checked> Drawings</label>
+      <label title="Show each soldier's role icon inside his circle (bigger circles)"><input type="checkbox" id="t-ricons"> Role icons</label>
+      <label title="The key at the bottom left of the map"><input type="checkbox" id="t-legend" checked> Legend</label>
     </div>
     <details class="roles" id="roles"><summary>Roles: <span id="rolesSum">all</span></summary>
       <div class="rl" id="roleList"></div>
@@ -249,9 +333,20 @@
     <div style="display:none">
     </div>
     <div id="sp"></div>
+    <div id="squads"></div>
     <div id="teams"></div>
   </aside>
 </main>
+<section id="live">
+  <div class="lv-head">
+    <span class="lv-title" id="lvTitle"></span>
+    <div class="seg" id="lvMode"><button data-m="now" class="on" title="Stats up to the replay time — they change as it plays">⏱ Up to now</button><button data-m="all" title="Totals for the whole match">Σ Whole match</button></div>
+    <span class="sp"></span>
+    <span id="lvLinks"></span>
+    <button class="lnk" id="lvToggle" title="Hide / show these stats">▾ Hide</button>
+  </div>
+  <div id="lvBody"></div>
+</section>
 <footer>
   <div class="controls">
     <button id="back" title="Back 30 s (←)">−30s</button>
@@ -263,19 +358,21 @@
   </div>
   <div class="timeline"><canvas id="hist"></canvas><input type="range" id="scrub" min="0" max="1000" step="0.1" value="0"></div>
 </footer>
-<div id="statsPeek" title="Scroll down or click"><span class="chev">▼</span> Match statistics below <span class="tabsHint">Players · Teams · Tactics — leaderboards, team charts, trades, kill zones, spawns…</span><span class="chev">▼</span></div>
+<div id="statsPeek" title="Scroll down or click"><span class="chev">▼</span> Match statistics below <span class="tabsHint">Players · Teams · Tactics · Player card — leaderboards, team charts, trades, kill zones, spawns…</span><span class="chev">▼</span></div>
 </div>
 <section id="stats">
   <div class="st-head">
     <h2 class="st-title">Match statistics</h2>
-    <div class="tabs" role="tablist"><button class="tab on" data-tab="players">Players</button><button class="tab" data-tab="teams">Teams</button><button class="tab" data-tab="tactics">Tactics</button></div>
+    <div class="tabs" role="tablist"><button class="tab on" data-tab="players">Players</button><button class="tab" data-tab="teams">Teams</button><button class="tab" data-tab="tactics">Tactics</button><button class="tab" data-tab="card">Player card</button></div>
     <span class="st-note" id="stNote"></span>
   </div>
   <div id="tab-players"></div>
   <div id="tab-teams" hidden></div>
   <div id="tab-tactics" hidden></div>
+  <div id="tab-card" hidden></div>
 </section>
 <button id="backTop" title="Back to the replay">▲ Back to replay</button>
+<div id="kmTip"></div>
 
 <script>
 const REPLAY = /*__REPLAY__*/null;
@@ -311,6 +408,10 @@ for (const f of R.frames) {
 }
 for (const e of R.events) if (e.a === 'DISCONNECTED' && e.k != null) tracks[e.k].push([e.t, NaN, NaN, NaN]);
 tracks.forEach(tr => tr.sort((a, b) => a[0] - b[0]));
+// "unassigned" for a few seconds before a real squad = loading after a map change or passing through
+// the deploy menu: not a real state, so it is dropped (a player who stays unassigned keeps it)
+const FIRST_SEEN = P.map((_, i) => Math.min(units[i].length ? units[i][0][0] : Infinity, tracks[i].length ? tracks[i][0][0] : Infinity));
+units.forEach((us, i) => { units[i] = us.filter((u, k) => !(u[2] === 'unassigned' && us[k + 1] && us[k + 1][0] - u[0] < 20 && us[k + 1][1] === u[1])); });
 const T0 = R.frames.length ? R.frames[0].t : 0;
 const T1 = Math.max(R.frames.length ? R.frames[R.frames.length - 1].t : 0, T0 + 1);
 
@@ -447,13 +548,21 @@ function buildLives() {
 }
 let selPlayer = null, selLife = null, others = 'dim';   // others: dim / hide / show
 const MARK = {};
+// role icons (white on transparent): on the map when "Role icons" is on, and next to names in the panels
+const RICON = {}, RSRC = MAPD.roles || {};
+for (const [k, src] of Object.entries(RSRC)) { const im = new Image(); im.onload = () => draw(); im.src = src; RICON[k] = im; }
+const ricon = (role, cls = 'ri') => RSRC[role] ? `<img class="${cls}" src="${RSRC[role]}" alt="" title="${esc(ROLE_NAME[role] || role)}">` : '';
+const ROLE_NAME = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier',
+  specialist: 'Specialist', heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman',
+  helicopterpilot: 'Helicopter pilot', helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
 for (const [k, src] of Object.entries(MAPD.marks || {})) { const im = new Image(); im.onload = () => draw(); im.src = src; MARK[k] = im; }
 let markHits = [];   // markers drawn this frame, for the hover tooltip
+// kills and deaths are counted from the game log, so kills made before positions were recorded still count
+const KC = P.map(() => ({ k: 0, tk: 0, d: 0 }));
+for (const e of kills) { if (e.k !== e.v) KC[e.k][e.a === 'KILL' ? 'k' : 'tk']++; KC[e.v].d++; }
 function playerSummary(i) {
   const lives = buildLives()[i];
-  const k = lives.reduce((n, L) => n + L.kills.filter(x => x.a === 'KILL').length, 0);
-  const tk = lives.reduce((n, L) => n + L.kills.filter(x => x.a === 'TEAM KILL').length, 0);
-  const d = lives.filter(L => L.end === 'killed').length;
+  const { k, tk, d } = KC[i];
   return { lives, k, tk, d };
 }
 
@@ -506,7 +615,13 @@ const ICON = {
 const cv = $('map'), ctx = cv.getContext('2d');
 let view = { s: 1, ox: 0, oy: 0 }, DPR = 1, t = T0, playing = false, speed = 4, follow = null, hover = null;
 const opts = {};
-['us', 'nva', 'names', 'trails', 'kills', 'spawns', 'vehicles', 'points', 'sectors', 'arrows', 'facing', 'feed', 'draw'].forEach(k => { const el = $('t-' + k); opts[k] = el.checked; el.onchange = () => { opts[k] = el.checked; draw(); }; });
+try { $('t-ricons').checked = localStorage.getItem('hll-role-icons') === '1'; $('t-legend').checked = localStorage.getItem('hll-legend') !== '0'; } catch {}
+const setLegend = on => { $('t-legend').checked = on; $('legend').style.display = on ? '' : 'none'; try { localStorage.setItem('hll-legend', on ? '1' : '0'); } catch {} };
+$('t-legend').onchange = e => setLegend(e.target.checked); $('lgClose').onclick = () => setLegend(false); setLegend($('t-legend').checked);
+['us', 'nva', 'names', 'trails', 'kills', 'spawns', 'vehicles', 'points', 'sectors', 'arrows', 'facing', 'feed', 'draw', 'ricons'].forEach(k => { const el = $('t-' + k); opts[k] = el.checked; el.onchange = () => { opts[k] = el.checked; if (k === 'ricons') { try { localStorage.setItem('hll-role-icons', el.checked ? '1' : '0'); } catch {} roleLegend(); } draw(); }; });
+// key of the role icons, shown in the map legend while "Role icons" is on
+function roleLegend() { const el = $('lgRoles'); if (!el) return; el.style.display = opts.ricons && Object.keys(RSRC).length ? 'grid' : 'none';
+  el.innerHTML = Object.keys(ROLE_SHORT).filter(r => RSRC[r]).map(r => `<span title="${esc(ROLE_NAME[r] || r)}">${ricon(r)}${ROLE_SHORT[r]}</span>`).join(''); }
 
 function resize() {
   DPR = window.devicePixelRatio || 1; const r = cv.getBoundingClientRect();
@@ -617,9 +732,11 @@ function draw() {
     ctx.fillText(c.kind, x, y + 0.5); ctx.globalAlpha = 1;
   }
 
+  if (SQ.size) drawSquadTrails(zoom);
   if (opts.trails && !(selPlayer != null && others === 'hide')) {
     ctx.lineWidth = 1.2;
     for (const p of people) {
+      if (SQ.size && sqDim && !SQ.has(sqKey(p.team, p.squad))) continue;
       ctx.strokeStyle = TEAM_COLOR[p.team] + '66'; ctx.beginPath(); let started = false;
       for (let dt = 30; dt >= 0; dt -= 2) { const s = sample(p.i, t - dt); if (!s) { started = false; continue; }
         const [x, y] = scr(s.x, s.y); started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true; }
@@ -646,7 +763,9 @@ function draw() {
   const dimOthers = selPlayer != null && others !== 'show';
   if (dimOthers) ctx.globalAlpha = others === 'hide' ? 0 : 0.25;
   if (ctx.globalAlpha > 0) { for (const v of vehicles) drawVehicle(v, zoom);
-    for (const p of soldiers) if (!(dimOthers && p.i === selPlayer)) drawSoldier(p, zoom); }
+    for (const p of soldiers) if (!(dimOthers && p.i === selPlayer)) { const tracked = SQ.has(sqKey(p.team, p.squad)), a1 = ctx.globalAlpha;
+      if (SQ.size && sqDim && !tracked) ctx.globalAlpha = a1 * 0.3;
+      drawSoldier(p, zoom); ctx.globalAlpha = a1; if (tracked) drawSquadMark(p, zoom); } }
   ctx.globalAlpha = 1;
   if (selPlayer != null) drawPlayerLives(zoom);
   if (dimOthers) { const me = soldiers.find(p => p.i === selPlayer); if (me) drawSoldier(me, zoom * 1.3); }
@@ -657,6 +776,7 @@ function draw() {
   }
   if (follow != null) { const s = sample(follow, t); if (s) { const [x, y] = scr(s.x, s.y); ctx.strokeStyle = getCss('--accent'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 11 * zoom, 0, 7); ctx.stroke(); } }
   lastEntities = { soldiers, vehicles };
+  drawSquadLegend();
   renderFeed();
   if (opts.draw) { for (const sh of rshapes()) drawShapeR(sh); if (rcur) drawShapeR(rcur); }
   $('alive').textContent = `${people.filter(p => p.team === 'allies').length} US · ${people.filter(p => p.team === 'axis').length} NVA on the field`;
@@ -903,6 +1023,16 @@ function drawSoldier(p, zoom) {
   }
   if (opts.facing) drawFacing(p, x, y, zoom);
   ctx.fillStyle = TEAM_COLOR[p.team];
+  const ic = opts.ricons && RICON[p.role];
+  if (ic && ic.complete && ic.naturalWidth) {   // bigger circle with the role icon inside
+    const R2 = Math.max(7.5, r * 1.75);
+    ctx.beginPath(); ctx.arc(x, y, R2, 0, 7); ctx.fill();
+    ctx.strokeStyle = p.role === 'armycommander' ? '#ffd23f' : 'rgba(255,255,255,.95)'; ctx.lineWidth = p.role === 'armycommander' ? 2 : 1.3; ctx.stroke();
+    const s = R2 * 1.32; ctx.drawImage(ic, x - s / 2, y - s / 2, s, s);
+    if (p.role === 'squadleader' || p.role === 'tankcommander' || p.role === 'spotter') { ctx.strokeStyle = TEAM_COLOR[p.team]; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, R2 + 2.8, 0, 7); ctx.stroke(); }
+    if (roleFilter.mode === 'hl' && roleFilter.on.size < ROLE_GROUPS.length && !faded) { ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, R2 + 5, 0, 7); ctx.stroke(); }
+    ctx.globalAlpha = a0; return;
+  }
   if (p.role === 'armycommander') { star(x, y, r * 2, r * 0.9); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.globalAlpha = a0; return; }
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1.4; ctx.stroke();   // bright edge = alive
@@ -954,7 +1084,7 @@ function roleOk(role) {
   return gs.some(k => roleFilter.on.has(k));
 }
 function renderRoles() {
-  $('roleList').innerHTML = ROLE_GROUPS.map(g => `<label><input type="checkbox" data-k="${g.k}" ${roleFilter.on.has(g.k) ? 'checked' : ''}> ${g.label}</label>`).join('');
+  $('roleList').innerHTML = ROLE_GROUPS.map(g => `<label><input type="checkbox" data-k="${g.k}" ${roleFilter.on.has(g.k) ? 'checked' : ''}> ${g.roles.filter(r => RSRC[r] && !(g.k === 'sl' && r === 'tankcommander')).map(r => ricon(r)).join('')} ${g.label}</label>`).join('');
   $('rolesSum').textContent = roleFilter.on.size === ROLE_GROUPS.length ? 'all' : ROLE_GROUPS.filter(g => roleFilter.on.has(g.k)).map(g => g.label).join(', ');
   $('roleList').querySelectorAll('input').forEach(el => el.onchange = () => { el.checked ? roleFilter.on.add(el.dataset.k) : roleFilter.on.delete(el.dataset.k); renderRoles(); draw(); });
 }
@@ -977,8 +1107,7 @@ function renderTeams() {
   const by = { allies: new Map(), axis: new Map() };
   for (let i = 0; i < N; i++) {
     const u = unitAt(i, t); if (!u || !by[u[1]]) continue;
-    const tr = tracks[i], k = bisect(tr, t); if (k < 0) continue;
-    const gone = tr.slice(k).length === 0;
+    const tr = tracks[i], k = bisect(tr, t); if (k < 0 || gone(i, t)) continue;   // left the server: not listed
     const m = by[u[1]]; (m.get(u[2]) || m.set(u[2], []).get(u[2])).push({ i, role: u[3], alive: !!sample(i, t) });
   }
   let html = '';
@@ -987,27 +1116,47 @@ function renderTeams() {
     const total = squads.reduce((n, s) => n + s[1].length, 0), alive = squads.reduce((n, s) => n + s[1].filter(m => m.alive).length, 0);
     html += `<div class="team"><div class="team-head" style="color:${TEAM_COLOR[team]}"><span>${label}</span><span>${alive}/${total} alive</span></div>`;
     for (const [sq, members] of squads) {
-      html += `<div class="squad">${esc(sq)}</div>`;
+      const sc = SQ.get(sqKey(team, sq)), row = HAS_TEAMS ? squadRowAt(team, sq, t) : null;
+      const noLead = realSquad(sq) && (row ? !row[1] : !members.some(m => LEADER_ROLES.has(m.role)));
+      html += `<div class="squad sqhd" data-t="${team}" data-s="${esc(sq)}" title="${sc ? 'Stop tracking this squad' : 'Track this squad on the map'}">${sc ? `<i style="background:${sc}"></i>` : '<i class="off"></i>'}${esc(sq)}${row && row[0] && row[0] !== 'infantry' ? ` <span class="sqt">${esc(row[0])}</span>` : ''}${noLead ? ' <span class="nosl" title="No squad leader right now">no SL</span>' : ''}</div>`;
       for (const m of members.sort((a, b) => (a.role === 'squadleader' ? -1 : 0) - (b.role === 'squadleader' ? -1 : 0)))
-        html += `<div class="member ${m.alive ? '' : 'dead'} ${follow === m.i ? 'sel' : ''}" data-i="${m.i}" title="Click for this player's stats"><span>${esc((P[m.i].clan ? P[m.i].clan + ' ' : '') + P[m.i].name)}<span class="kd">${KD[m.i]}</span></span><span class="role">${ROLE_SHORT[m.role] || m.role || ''}</span></div>`;
+        html += `<div class="member ${m.alive ? '' : 'dead'} ${follow === m.i ? 'sel' : ''}" data-i="${m.i}" title="Click for this player's stats"><span>${esc((P[m.i].clan ? P[m.i].clan + ' ' : '') + P[m.i].name)}<span class="kd">${KD[m.i]}</span></span><span class="role">${ROLE_SHORT[m.role] || m.role || ''}${ricon(m.role)}</span></div>`;
     }
     html += '</div>';
   }
-  $('teams').innerHTML = '<h2>Teams</h2>' + html;
+  const listed = $teamsCount(by), forming = SQ_FORMING(t);
+  $('teams').innerHTML = `<h2>Teams <span class="sqh">${listed} on the server now · ${MATCH_PLAYERS} in the whole match</span></h2>` +
+    (forming ? `<div class="sp-note" style="margin:0 0 6px">Match start: the game resets the squads after a map change, so most players are unassigned until they join one (${Math.round(100 * forming)}% in a squad now).</div>` : '') + html;
   $('teams').querySelectorAll('.member').forEach(el => el.onclick = () => openPlayer(+el.dataset.i));
+  $('teams').querySelectorAll('.sqhd').forEach(el => el.onclick = () => toggleSquad(el.dataset.t, el.dataset.s));
+}
+// players who took part in the match (on one of the two teams at some point)
+const MATCH_PLAYERS = units.filter(us => us.some(u => u[1] === 'allies' || u[1] === 'axis')).length;
+const $teamsCount = by => ['allies', 'axis'].reduce((n, tm) => n + [...by[tm].values()].reduce((a, m) => a + m.length, 0), 0);
+// share of players in a squad at time x, if it is low at the start of the match (squads being formed), else null
+function SQ_FORMING(x) {
+  if (x > T0 + 300) return null; let n = 0, inSq = 0;
+  for (let i = 0; i < N; i++) { const u = unitAt(i, x); if (!u || !(u[1] === 'allies' || u[1] === 'axis') || gone(i, x)) continue; n++; if (u[2] && u[2] !== 'unassigned') inSq++; }
+  return n && inSq / n < 0.8 ? inSq / n : null;
+}
+// where the replay opens: once the squads are formed (80% in a squad), at most 3 minutes after the start
+function startTime() {
+  if (T0 > 60) return T0;   // recording started mid-match
+  for (let x = T0; x <= Math.min(T1, T0 + 180); x += 5) if (SQ_FORMING(x) == null) return x;
+  return Math.min(T1, T0 + 180);
 }
 // kills / deaths shown next to each name (whole match)
 const KD = P.map(() => '');
 { const kc = new Array(N).fill(0), dc = new Array(N).fill(0);
-  for (const k of kills) { if (k.a === 'KILL') kc[k.k]++; dc[k.v]++; }
+  for (const k of kills) { if (k.a === 'KILL' && k.k !== k.v) kc[k.k]++; dc[k.v]++; }
   for (let i = 0; i < N; i++) KD[i] = (kc[i] || dc[i]) ? `${kc[i]}/${dc[i]}` : ''; }
 
 const VEH_LABEL = { tank: 'tank', helicopter: 'helicopter', boat: 'boat', vehicle: 'vehicle' };
 const SPAWN_LABEL = { HQ: 'HQ', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', start: 'already in game when recording started' };
 const END_LABEL = { killed: '', left: 'left the server', redeploy: 'redeployed / switched', end: 'alive at the end' };
-function openPlayer(i) { selPlayer = i; selLife = null; follow = null; const L = buildLives()[i]; if (L.length) fitLife(mergeLives(L)); renderPlayer(); draw(); drawHist(); }
+function openPlayer(i) { selPlayer = i; selLife = null; follow = null; const L = buildLives()[i]; if (L.length) fitLife(mergeLives(L)); renderPlayer(); draw(); drawHist(); cardPlayer = i; renderLive(); if (!$('tab-card').hidden) renderPlayerCard(); }
 const mergeLives = lives => ({ pts: lives.flatMap(L => L.pts), kills: lives.flatMap(L => L.kills) });
-function closePlayer() { selPlayer = null; selLife = null; renderTeams(); draw(); drawHist(); }
+function closePlayer() { selPlayer = null; selLife = null; renderTeams(); draw(); drawHist(); renderLive(); }
 function selectLife(n) {
   selLife = selLife === n ? null : n;
   if (selLife != null) { const L = buildLives()[selPlayer][selLife]; setPlaying(false); setTime(L.t0); fitLife(L); }
@@ -1037,7 +1186,8 @@ function renderPlayer() {
   const destroyed = {}; notes.forEach(nt => destroyed[nt.what] = (destroyed[nt.what] || 0) + 1);
   const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
   let html = `<div class="pl-head"><button class="back" id="plBack">← Teams</button><span class="pl-name" style="color:${tcol}">${esc((pl.clan ? pl.clan + ' ' : '') + pl.name)}</span></div>
-    <div class="pl-sub">${team === 'allies' ? 'US' : team === 'axis' ? 'NVA' : ''} · ${esc(lastU[2] || '')} · ${esc(roles.join(', '))}</div>
+    <button class="back" id="plCard" style="margin:0 0 8px;padding:3px 9px;font-size:12px">📋 Full player card ↓</button>
+    <div class="pl-sub">${team === 'allies' ? 'US' : team === 'axis' ? 'NVA' : ''} · ${esc(lastU[2] || '')} · ${[...new Set(S.lives.map(L => L.role).filter(Boolean))].map(r => ricon(r) + esc(ROLE_SHORT[r] || r)).join(', ')}</div>
     <div class="stat-grid"><div class="stat"><b>${S.k}</b><span>Kills</span></div><div class="stat"><b>${S.d}</b><span>Deaths</span></div>
       <div class="stat"><b>${S.d ? (S.k / S.d).toFixed(1) : S.k}</b><span>K/D</span></div><div class="stat"><b>${S.lives.length}</b><span>Lives</span></div></div>
     <div class="pl-list">
@@ -1051,13 +1201,14 @@ function renderPlayer() {
     <div class="view-sw"><button id="plAll" class="${selLife == null ? 'on' : ''}">Whole match</button><span>${selLife == null ? 'all lives, all actions' : 'life ' + (selLife + 1) + ' only'}</span></div>
     <div class="pl-opts"><label>Other players <select id="plOthers"><option value="dim">dimmed</option><option value="hide">hidden</option><option value="show">shown</option></select></label><label><input type="checkbox" id="plFollow" ${follow === i ? 'checked' : ''}> Follow</label></div>
     <div class="legend-mini">${MARK.kill ? `<img src="${MARK.kill.src}">` : '✕'} kill ${MARK.teamkill ? `<img src="${MARK.teamkill.src}">` : '⚠'} team kill ${MARK.death ? `<img src="${MARK.death.src}">` : '☠'} death <span class="dot"></span> spawn <span class="ln"></span> on foot <span class="ln veh"></span> vehicle <span class="ring"></span> destroyed (est.)</div>
+    ${keyMomentsHTML(i)}
     <h2>Lives <span style="text-transform:none;letter-spacing:0;font-weight:400">— click one to see it alone</span></h2>`;
   S.lives.forEach((L, n) => {
     const nk = L.kills.filter(k => k.a === 'KILL').length, ntk = L.kills.length - nk;
     const now = t >= L.t0 && t <= (L.endT ?? L.t1);
     const death = L.death ? (L.death.k === i ? `<span class="d">killed himself</span> (${esc(L.death.w || '?')})` : `<span class="d">killed by ${esc(P[L.death.k].name)}</span> · ${esc(L.death.w || '?')}${L.death.a === 'TEAM KILL' ? ' (team kill)' : ''}`) : esc(END_LABEL[L.end] || '');
     html += `<div class="life ${selLife === n ? 'sel' : ''} ${now ? 'now' : ''}" data-n="${n}">
-      <div class="life-top"><span>Life ${L.n} · ${ROLE_SHORT[L.role] || L.role || ''}</span><span class="t">${fmt(L.t0)} – ${fmt(L.endT ?? L.t1)} (${fmt(L.dur)})</span></div>
+      <div class="life-top"><span>Life ${L.n} · ${ricon(L.role)}${ROLE_SHORT[L.role] || L.role || ''}</span><span class="t">${fmt(L.t0)} – ${fmt(L.endT ?? L.t1)} (${fmt(L.dur)})</span></div>
       <div class="life-body">Spawn: ${esc(SPAWN_LABEL[L.spawn] || L.spawn)}${L.vehicle ? ` · <span class="x">in ${VEH_LABEL[L.vehicle]}</span>` : ''}<br>
         <span class="k">${nk} kill${nk === 1 ? '' : 's'}</span>${ntk ? ` · <span style="color:var(--tk)">${ntk} TK</span>` : ''}${L.notes.length ? ` · <span class="x">destroyed ${L.notes.map(x => VEH_LABEL[x.what]).join(', ')} (est.)</span>` : ''}<br>${death}
         ${selLife === n ? '<div class="analysis">' + lifeAnalysis(L) + '</div>' : ''}
@@ -1066,6 +1217,8 @@ function renderPlayer() {
   if (!S.lives.length) html += '<div class="pl-list">No position recorded for this player.</div>';
   $('teams').innerHTML = html;
   $('plBack').onclick = closePlayer;
+  $('teams').querySelectorAll('.kmlist div').forEach(el => el.onclick = () => { setPlaying(false); setTime(+el.dataset.t - 5); });
+  $('plCard').onclick = () => { cardPlayer = i; goStats('card'); };
   $('plOthers').value = others; $('plOthers').onchange = e => { others = e.target.value; draw(); };
   $('plAll').onclick = () => { if (selLife != null) selectLife(selLife); };
   $('plFollow').onchange = e => { follow = e.target.checked ? i : null; draw(); };
@@ -1180,19 +1333,20 @@ function focusKill(k) {
 // ---------- timeline ----------
 function drawHist() {
   const h = $('hist'), c = h.getContext('2d'), W = h.width, H = h.height; c.clearRect(0, 0, W, H);
-  c.fillStyle = '#222924'; c.fillRect(0, H * 0.25, W, H * 0.5);
+  c.fillStyle = '#222924'; c.fillRect(0, H * 0.38, W, H * 0.44);
   const bins = 120, counts = new Array(bins).fill(0);
   for (const k of kills) { if (k.t < T0) continue; const b = Math.min(bins - 1, Math.floor((k.t - T0) / (T1 - T0) * bins)); counts[b]++; }
   const mx = Math.max(1, ...counts); c.fillStyle = '#5b6a5e';
-  counts.forEach((n, b) => { const bh = n / mx * H * 0.5; c.fillRect(b * W / bins + 1, H * 0.75 - bh, W / bins - 2, bh); });
+  counts.forEach((n, b) => { const bh = n / mx * H * 0.44; c.fillRect(b * W / bins + 1, H * 0.82 - bh, W / bins - 2, bh); });
   if (selPlayer != null) {   // this player's lives on the timeline
     buildLives()[selPlayer].forEach((L, n) => { const a = (L.t0 - T0) / (T1 - T0) * W, b = ((L.endT ?? L.t1) - T0) / (T1 - T0) * W;
       c.fillStyle = selLife === n ? 'rgba(217,180,74,.55)' : 'rgba(217,180,74,.18)'; c.fillRect(a, 0, Math.max(2, b - a), H);
-      if (L.end === 'killed') { c.fillStyle = '#ff5a4f'; c.fillRect(b - DPR, H * 0.1, 2 * DPR, H * 0.8); } });
+      if (L.end === 'killed') { c.fillStyle = '#ff5a4f'; c.fillRect(b - DPR, H * 0.32, 2 * DPR, H * 0.6); } });
+    drawKeyMarks(c, W, H);
   }
   const x = (t - T0) / (T1 - T0) * W; c.fillStyle = getCss('--accent'); c.fillRect(x - 1.5 * DPR, 0, 3 * DPR, H);
 }
-function setTime(nt) { t = Math.max(T0, Math.min(T1, nt)); if (hlKill && (t > hlUntil || t < hlKill.t - 15)) hlKill = null; $('scrub').value = (t - T0) / (T1 - T0) * 1000; $('time').textContent = fmt(t) + ' / ' + fmt(T1); draw(); drawHist(); }
+function setTime(nt) { t = Math.max(T0, Math.min(T1, nt)); if (hlKill && (t > hlUntil || t < hlKill.t - 15)) hlKill = null; $('scrub').value = (t - T0) / (T1 - T0) * 1000; $('time').textContent = fmt(t) + ' / ' + fmt(T1); draw(); drawHist(); liveDirty = true; teamsDirty = true; }
 $('scrub').oninput = e => setTime(T0 + e.target.value / 1000 * (T1 - T0));
 
 // ---------- controls ----------
@@ -1211,10 +1365,13 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Escape') { follow = null; if (selLife != null) { selLife = null; renderPlayer(); draw(); drawHist(); } else if (selPlayer != null) closePlayer(); else { renderTeams(); draw(); } }
 });
 
-let last = performance.now(), panelClock = 0;
+let last = performance.now(), panelClock = 0, liveClock = 0, liveDirty = false, teamsDirty = false;
 function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!playing && hlKill) draw();   // keep the highlight pulsing while paused
+  if (liveDirty && (!playing || now - liveClock > 200)) { liveClock = now; liveDirty = false; updateLive(); }
+  // the team list follows the replay time, also when jumping or scrubbing while paused
+  if (teamsDirty && !playing) { teamsDirty = false; selPlayer != null ? markCurrentLife() : renderTeams(); }
   if (playing) { setTime(t + dt * speed); if (t >= T1) setPlaying(false); panelClock += dt; if (panelClock > 0.5) { panelClock = 0; selPlayer != null ? markCurrentLife() : renderTeams(); } }
   requestAnimationFrame(loop);
 }
@@ -1251,12 +1408,15 @@ function nearest(mx, my) {
     best = { i: p.i, html: `<b>${esc(P[p.i].name)}</b><br>${ROLE_SHORT[p.role] || p.role} · ${esc(p.squad)} · ${p.team === 'allies' ? 'US' : 'NVA'}` }; } }
   return best;
 }
-function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.clientX - r.left, e.clientY - r.top); if (h && !h.mark) openPlayer(h.i); }
+function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.clientX - r.left, e.clientY - r.top); if (!h || h.mark) return;
+  if (e.shiftKey) { const u = unitAt(h.i, t); if (u && u[2] && u[2] !== 'unassigned') toggleSquad(u[1], u[2]); return; }
+  openPlayer(h.i); }
 
 // ---------- start ----------
 const m = R.meta;
 // Opened from the replay website: link back to this server's match list
-if (location.protocol.startsWith('http') && location.pathname.startsWith('/replay/')) { const b = $('backlink'); b.href = '/#' + encodeURIComponent(m.server); b.style.display = ''; }
+const ON_SITE = location.protocol.startsWith('http') && location.pathname.startsWith('/replay/');
+if (ON_SITE) { const b = $('backlink'); b.href = '/#' + encodeURIComponent(m.server); b.style.display = ''; $('hoflink').style.display = ''; }
 $('title').textContent = `${m.map_name} · ${m.game_mode ? m.game_mode[0].toUpperCase() + m.game_mode.slice(1) : ''}`;
 $('subtitle').textContent = `${m.server} · ${new Date(m.start_utc).toLocaleString()}`;
 if (m.score) { $('sc-us').textContent = m.score.allies; $('sc-nva').textContent = m.score.axis; }
@@ -1291,8 +1451,7 @@ function computeStats() {
     if (!L.length && !lastU) continue;
     const r = { i, name: P[i].name, team: lastU ? lastU[1] : null, role: lastU ? lastU[3] : '', squad: lastU ? lastU[2] : '' };
     const myK = L.flatMap(l => l.kills), K = myK.filter(k => k.a === 'KILL');
-    r.kills = K.length; r.tks = myK.length - K.length;
-    r.deaths = L.filter(l => l.end === 'killed').length;
+    r.kills = KC[i].k; r.tks = KC[i].tk; r.deaths = KC[i].d;
     r.deathsByTk = kills.filter(k => k.v === i && k.a === 'TEAM KILL').length;
     r.kd = r.deaths ? r.kills / r.deaths : r.kills;
     r.streak = Math.max(0, ...L.map(l => l.kills.filter(k => k.a === 'KILL').length));
@@ -1340,7 +1499,7 @@ function board(title, rows, val, fmtv, opts = {}) {
 }
 function tiles(list) { return '<div class="tiles">' + list.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('') + '</div>'; }
 function renderPlayersTab() {
-  const S = computeStats(), R2 = S.rows, sum = f => R2.reduce((n, r) => n + f(r), 0);
+  const S = computeStats(), R2 = S.rows, sum = f => R2.reduce((n, r) => n + f(r), 0), EXX = computeExtra();
   const sb = (k) => r => r.sb ? r.sb[k] : 0;
   let h = '';
   const X = computeTactics(), allDeaths = sum(r => r.deaths), kTot = sum(r => r.kills);
@@ -1363,6 +1522,7 @@ function renderPlayersTab() {
     board('Best killstreak', R2, r => r.streak, num, { hint: 'kills in one life' }) +
     board('Kills per minute alive', R2, r => r.kpm, v => v.toFixed(2), { filter: r => r.kills >= 5 && r.alive > 300, hint: '5+ kills' }) +
     board('Longest kill', R2, r => r.longest, v => Math.round(v) + ' m') +
+    board('Shutdowns', R2, r => EXX.pl[r.i].shut, num, { hint: 'killed a player on a 5+ streak' }) +
     board('Most deaths', R2, r => r.deaths, num) +
     board('Small-arms kills', R2, r => r.cat['Small arms'] || 0, num) +
     board('Melee kills', R2, r => r.cat['Melee'] || 0, num, { hint: 'knife' }) +
@@ -1379,7 +1539,6 @@ function renderPlayersTab() {
     riv.map(([key, n], k) => { const [a, b] = key.split('>').map(Number), ta = (units[a].at(-1) || [])[1];
       return `<li data-i="${a}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[ta] || '#888'}"></span><span class="nm">${esc(P[a].name)} → ${esc(P[b].name)}</span><span class="val">${n}</span></li>`; }).join('') + '</ol></div></div>';
   h += `<div class="st-cat">Roles</div><div class="boards">` +
-    board('Time as commander', R2, r => r.cmdTime, fmt) +
     board('Time as squad / tank leader', R2, r => r.slTime, fmt) +
     board('Time as medic', R2, r => r.roleTime.medic || 0, fmt) +
     board('Time in tank crew', R2, r => (r.roleTime.crewman || 0) + (r.roleTime.tankcommander || 0), fmt) +
@@ -1391,7 +1550,9 @@ function renderPlayersTab() {
     board('Time on the active point', R2, r => X.pl[r.i].onPoint, fmt) +
     board('Kills on the active point', R2, r => X.pl[r.i].pointKills, num) +
     board('Players carried (est.)', R2, r => X.pl[r.i].carried, num, { hint: 'helicopter pilots' }) +
-    board('Killed soon after spawning', R2, r => X.pl[r.i].campedDeaths, num, { hint: 'within 30 s' }) + '</div>';
+    board('Killed soon after spawning', R2, r => X.pl[r.i].campedDeaths, num, { hint: 'within 30 s' }) +
+    board('Time as commander', R2, r => EXX.pl[r.i].cmdTime, fmt) +
+    (EXX.chat.team + EXX.chat.unit + EXX.chat.all ? board('Chat messages', R2, r => EXX.pl[r.i].chat, num, { hint: 'team + squad + all' }) : '') + '</div>';
   h += `<div class="st-cat">Movement</div><div class="boards">` +
     board('Most steps walked', R2, r => r.steps, num, { hint: '≈ 0.75 m per step' }) +
     board('Distance walked', R2, r => r.walk, km) +
@@ -1411,7 +1572,10 @@ function renderPlayersTab() {
     ['Steps', r => r.steps, num], ['Walked', r => r.walk, km], ['Driven', r => r.drive, km], ['Tank', r => r.tank, km], ['Flown', r => r.fly, km],
     ['Alive', r => r.alive, fmt], ['Lives', r => r.lives], ['Avenged', r => X.pl[r.i].avenged], ['Traded', r => X.pl[r.i].traded],
     ['On point', r => X.pl[r.i].onPoint, fmt], ['Veh. destr.', r => S.hasSB && r.sb ? r.sb.vdestroyed : r.vehEst],
+    ['Shutdowns', r => EXX.pl[r.i].shut], ['Level', r => EXX.level(r.i)],
   ];
+  if (EXX.hasPlat) cols.push(['Platform', r => PLAT_NAME[P[r.i].plat] || '', null], ['Hours on server', r => P[r.i].hours ?? 0, v => Math.round(v)]);
+  if (EXX.chat.team + EXX.chat.unit + EXX.chat.all) cols.push(['Chat', r => EXX.pl[r.i].chat]);
   if (S.hasSB) cols.push(['Combat', r => r.sb ? r.sb.combat : 0, num], ['Offense', r => r.sb ? r.sb.offense : 0, num], ['Defense', r => r.sb ? r.sb.defense : 0, num], ['Support', r => r.sb ? r.sb.support : 0, num]);
   h += `<div class="st-cat">All players <small>click a column to sort, a row to open the player</small></div><div class="tbl-wrap"><table class="st" id="stTable"></table></div>`;
   $('tab-players').innerHTML = h;
@@ -1439,11 +1603,13 @@ function renderTeamsTab() {
     ...(S.hasSB ? [['Combat', r => r.sb ? r.sb.combat : 0, num, true], ['Offense', r => r.sb ? r.sb.offense : 0, num, true], ['Defense', r => r.sb ? r.sb.defense : 0, num, true], ['Support', r => r.sb ? r.sb.support : 0, num, true]] : []),
     ['Steps walked', r => r.steps, num, null], ['Walked', r => r.walk, km, null], ['Driven', r => r.drive, km, null], ['Tank distance', r => r.tank, km, null], ['Flown', r => r.fly, km, null],
     ['Avg life', null, fmt, true], ['Longest kill', null, v => Math.round(v) + ' m', true],
+    ['Shutdowns', r => computeExtra().pl[r.i].shut, num, true], ['Time without a commander', null, fmt, false],
   ];
   const val = (team, l) => {
     if (l[0] === 'K/D') { const d = agg(team, r => r.deaths); return d ? agg(team, r => r.kills) / d : 0; }
     if (l[0] === 'Avg life') { const n = agg(team, r => r.lives); return n ? agg(team, r => r.alive) / n : 0; }
     if (l[0] === 'Longest kill') return Math.max(0, ...T[team].map(r => r.longest));
+    if (l[0] === 'Time without a commander') return computeExtra().cmd[team].without;
     return agg(team, l[1]);
   };
   let h = `<div class="st-cat">Team summary</div><div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">US</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">NVA</div>`;
@@ -1451,10 +1617,12 @@ function renderTeamsTab() {
     const better = l[3] == null ? 0 : (l[3] ? Math.sign(a - b) : Math.sign(b - a));
     h += `<div class="us ${better > 0 ? 'better' : ''}">${l[2](a)}</div><div class="lab">${l[0]}</div><div class="${better < 0 ? 'better' : ''}">${l[2](b)}</div>`; }
   h += '</div><div class="st-cat">Over the match <small>hover a chart to read the values</small></div><div class="charts">' +
-    ['chKills', 'chCum', 'chAlive', 'chSectors', 'chWeap', 'chRoles'].map(id => `<div class="chart" id="${id}"></div>`).join('') + '</div>';
+    ['chMom', 'chKills', 'chCum', 'chAlive', 'chSectors', 'chWeap', 'chRoles', ...(S.hasSB ? ['chOff', 'chDef', 'chSup'] : [])].map(id => `<div class="chart" id="${id}"></div>`).join('') + '</div>';
+  h += extraTeamsHTML();
   h += armorSection();
   $('tab-teams').innerHTML = h;
-  armorCharts();
+  armorCharts(); extraTeamsCharts(); extraScoreCharts();
+  $('tab-teams').querySelectorAll('a.plink').forEach(a => a.onclick = e => { e.preventDefault(); goPlayer(+a.dataset.i); });
   // series
   const BIN = 300, nb = Math.max(1, Math.ceil((T1 - T0) / BIN)), xs = [...Array(nb)].map((_, k) => T0 + (k + 0.5) * BIN);
   const teamOfKiller = k => (unitAt(k.k, k.t) || [])[1];
@@ -1738,7 +1906,7 @@ function heatmap(el, X) {
     c.font = '600 12px system-ui'; c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(sp.name, ix * k, iy * k - 4); }
 }
 function renderTacticsTab() {
-  const X = computeTactics(), pctS = v => v == null ? '–' : Math.round(100 * v) + '%', who = i => `<span class="dot" style="background:${C_TEAM[(units[i].at(-1) || [])[1]] || '#888'}"></span>${esc(P[i].name)}`;
+  const X = computeTactics(), EX2 = computeExtra(), pctS = v => v == null ? '–' : Math.round(100 * v) + '%', who = i => `<span class="dot" style="background:${C_TEAM[(units[i].at(-1) || [])[1]] || '#888'}"></span>${esc(P[i].name)}`;
   const tbl = (head, rows) => `<div class="tbl-wrap"><table class="st"><thead><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   let h = '';
   // 1 trades
@@ -1747,10 +1915,13 @@ function renderTacticsTab() {
     tiles([[pctS(tt('allies')), 'US deaths traded'], [pctS(tt('axis')), 'NVA deaths traded'], [num(X.trades.traded), 'trades in the match']]);
   // 4 squads (with trade rate)
   h += `<div class="st-cat">Squads <small>cohesion sampled every 10 s on alive members · "together" = half the squad within 50 m of its leader</small></div>` +
-    tbl(['Squad', 'Team', 'Players', 'Avg distance to SL', 'Spread', 'Together', 'Trade rate', 'Kills', 'Deaths', 'Time on point'],
-      X.squads.map(q => `<tr><td><span class="dot" style="background:${C_TEAM[q.team]}"></span>${esc(q.name)}${q.tank ? ' <span style="color:var(--faint)">(tank)</span>' : ''}</td><td>${TEAM_NAME[q.team]}</td><td>${q.size}</td>
+    tbl(['Squad', 'Team', 'Type', 'Players', 'Without a leader', 'Avg distance to SL', 'Spread', 'Together', 'Trade rate', 'Kills', 'Deaths', 'Time on point', ...(HAS_TEAMS ? ['Combat', 'Offense', 'Defense', 'Support', 'Chat'] : [])],
+      X.squads.map(q => { const L2 = EX2.lead[q.key] || {}, gs = EX2.sqScore[q.key];
+        return `<tr><td><span class="dot" style="background:${C_TEAM[q.team]}"></span>${esc(q.name)}</td><td>${TEAM_NAME[q.team]}</td><td>${esc(L2.type || '')}</td><td>${q.size}</td>
+        <td>${L2.exists ? pctS(L2.without / L2.exists) + ` <span style="color:var(--faint)">${fmt(L2.without)}</span>` : '–'}</td>
         <td>${q.avgSL == null ? '–' : Math.round(q.avgSL) + ' m'}</td><td>${q.avgSpread == null ? '–' : Math.round(q.avgSpread) + ' m'}</td><td>${pctS(q.togetherPct)}</td>
-        <td>${pctS(q.tradeRate)}</td><td>${q.kills}</td><td>${q.deaths}</td><td>${fmt(q.onPoint)}</td></tr>`));
+        <td>${pctS(q.tradeRate)}</td><td>${q.kills}</td><td>${q.deaths}</td><td>${fmt(q.onPoint)}</td>${HAS_TEAMS ? (gs ? [3, 4, 5, 6].map(j => `<td>${num(gs[j])}</td>`).join('') : '<td>–</td><td>–</td><td>–</td><td>–</td>') + `<td>${EX2.chat.bySquad[q.key] || 0}</td>` : ''}</tr>`; }));
+  h += extraTacticsHTML();
   // 2 kill zones
   h += `<div class="st-cat">Kill zones <small>where the victims died (commander strikes left out)</small></div>
     <div class="chart" id="heat"><div class="lg"><label>Kills made by <select style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:2px 4px">
@@ -1850,13 +2021,671 @@ function renderStats() {
   renderPlayersTab();
   document.querySelectorAll('#stats .tab').forEach(x => x.classList.toggle('on', x.dataset.tab === 'players'));
   $('tab-players').hidden = false; $('tab-teams').hidden = true;
-  let teamsDone = false, tacDone = false; $('tab-tactics').hidden = true;
+  let teamsDone = false, tacDone = false; $('tab-tactics').hidden = true; $('tab-card').hidden = true;
   document.querySelectorAll('#stats .tab').forEach(b => b.onclick = () => {
     document.querySelectorAll('#stats .tab').forEach(x => x.classList.toggle('on', x === b));
-    $('tab-players').hidden = b.dataset.tab !== 'players'; $('tab-teams').hidden = b.dataset.tab !== 'teams'; $('tab-tactics').hidden = b.dataset.tab !== 'tactics';
+    ['players', 'teams', 'tactics', 'card'].forEach(k => $('tab-' + k).hidden = b.dataset.tab !== k);
+    if (b.dataset.tab === 'card') renderPlayerCard();
     if (b.dataset.tab === 'teams' && !teamsDone) { renderTeamsTab(); teamsDone = true; }
     if (b.dataset.tab === 'tactics' && !tacDone) { renderTacticsTab(); tacDone = true; }
   });
+}
+
+// =====================================================================
+// Live stats under the map: they follow the replay time.
+// No player selected = the match (US vs NVA); a player selected = that player.
+// "Whole match" shows the totals instead.
+// =====================================================================
+const C_KILL = '#c98500', C_DEATH = '#9085e9', C_ONE = '#d9b44a';   // kills / deaths pair checked for colour blindness
+const SB_KEYS = [['combat', 6, 'Combat'], ['offense', 7, 'Offense'], ['defense', 8, 'Defense'], ['support', 9, 'Support']];
+let cardPlayer = null, lvMode = 'now', LV = null, lvCharts = [];
+function countLE(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= x) lo = m + 1; else hi = m; } return lo; }
+function lastLE(a, x) { let lo = 0, hi = a.length - 1, k = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m][0] <= x) { k = m; lo = m + 1; } else hi = m - 1; } return k; }
+const valAt = (pts, x) => { const k = lastLE(pts, x); return k < 0 ? (pts.length ? pts[0][1] : 0) : pts[k][1]; };
+const stepPts = (times, from = 0) => { const out = [[T0, from]]; let n = from; for (const x of times) { if (x < T0) { n++; out[0][1] = n; continue; } out.push([x, n], [x, ++n]); } out.push([T1, n]); return out; };
+const teamAt = (i, x) => (unitAt(i, x) || units[i][units[i].length - 1] || [])[1];
+function liveData() {
+  if (LV) return LV;
+  const lives = buildLives();
+  const tk = () => ({ allies: [], axis: [] });
+  const K = tk(), D = tk(), TK = tk(), VD = tk();
+  const pk = P.map(() => []), pd = P.map(() => []), ptk = P.map(() => []);
+  for (const k of kills) {
+    const a = teamAt(k.k, k.t), b = teamAt(k.v, k.t);
+    if (k.k !== k.v) { if (k.a === 'KILL') { if (K[a]) K[a].push(k.t); pk[k.k].push(k.t); } else { if (TK[a]) TK[a].push(k.t); ptk[k.k].push(k.t); } }
+    if (D[b]) D[b].push(k.t); pd[k.v].push(k.t);
+  }
+  for (const L of lives.flat()) for (const nt of L.notes) if (VD[L.team]) VD[L.team].push(nt.t);
+  for (const o of [K, D, TK, VD]) for (const k in o) o[k].sort((x, y) => x - y);
+  // in-game scoreboard over time: per player [t, row] and per team totals [t, {combat, ...}]
+  const sbP = P.map(() => []), sbT = { allies: [], axis: [] }, cur = {};
+  for (const line of R.stats || []) {
+    for (const r of line.s) { sbP[r[0]].push([line.t, r]); cur[r[0]] = r; }
+    const tot = { allies: [0, 0, 0, 0, 0], axis: [0, 0, 0, 0, 0] };
+    for (const [i, r] of Object.entries(cur)) { const tm = teamAt(+i, line.t); if (!tot[tm]) continue; SB_KEYS.forEach(([, c], j) => tot[tm][j] += r[c] || 0); tot[tm][4] += r[5] || 0; }
+    for (const tm of ['allies', 'axis']) sbT[tm].push([line.t, tot[tm]]);
+  }
+  const hasSB = (R.stats || []).length > 0;
+  // distance moved, running total per player: [t, metres]
+  const dist = tracks.map(tr => { const out = []; let m = 0;
+    for (let k = 1; k < tr.length; k++) { const a = tr[k - 1], b = tr[k], dt = b[0] - a[0]; if (isNaN(a[1]) || isNaN(b[1]) || dt <= 0 || dt > 15) continue;
+      const d = Math.hypot(b[1] - a[1], b[2] - a[2]) / 100; if (d / dt > 70) continue; m += d; out.push([b[0], m]); }
+    return out; });
+  // soldiers on the field, every 20 s
+  const alive = { allies: [], axis: [] };
+  for (let x = T0; x <= T1 + 0.1; x += 20) { const n = { allies: 0, axis: 0 };
+    for (let i = 0; i < N; i++) { const u = unitAt(i, x); if (u && n[u[1]] != null && sample(i, x) && downSince(i, x) == null) n[u[1]]++; }
+    alive.allies.push([x, n.allies]); alive.axis.push([x, n.axis]); }
+  LV = { K, D, TK, VD, pk, pd, ptk, sbP, sbT, hasSB, dist, alive };
+  return LV;
+}
+function onField(team, x) { let n = 0; for (let i = 0; i < N; i++) { const u = unitAt(i, x); if (u && u[1] === team && sample(i, x) && downSince(i, x) == null) n++; } return n; }
+// ---------- a small line chart that shows the replay time ----------
+// Past = bright, future = shaded ("Up to now"); click to jump there.
+function liveChart(el, o) {
+  const W = o.w || 300, H = o.h || 96, L = o.fy ? 44 : 30, Rr = 8, Tp = 6, B = 16, iw = W - L - Rr, ih = H - Tp - B;
+  const top = Math.max(1, ...o.series.flatMap(s => s.pts.map(p => p[1])));
+  const ymax = o.yMax || niceMax(top), X = x => L + (x - T0) / Math.max(1, T1 - T0) * iw, Y = y => Tp + ih - y / ymax * ih;
+  let g = '';
+  for (const v of [0, ymax / 2, ymax]) g += `<line x1="${L}" x2="${L + iw}" y1="${Y(v)}" y2="${Y(v)}" stroke="#2c342e"/><text x="${L - 4}" y="${Y(v) + 3.5}" text-anchor="end" fill="#6b746c" font-size="10">${(o.fy || num)(v)}</text>`;
+  for (let k = 0; k <= 2; k++) { const x = T0 + (T1 - T0) * k / 2; g += `<text x="${X(x)}" y="${H - 3}" text-anchor="${['start', 'middle', 'end'][k]}" fill="#6b746c" font-size="10">${fmt(x)}</text>`; }
+  for (const s of o.series) g += `<path d="${s.pts.map((p, k) => (k ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="5 3"' : ''}/>`;
+  el.innerHTML = `<h5>${o.title}<span class="lg">${o.series.map(s => `<span><i style="border-color:${s.color};${s.dash ? 'border-top-style:dashed' : ''}"></i>${s.name} <b data-v></b></span>`).join('')}</span></h5>
+    <svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}<rect class="fut" y="${Tp}" height="${ih}" fill="#131714" fill-opacity=".72"/><line class="cur" y1="${Tp}" y2="${Tp + ih}" stroke="${getCss('--accent')}" stroke-width="1.5"/>
+    <line class="xh" y1="${Tp}" y2="${Tp + ih}" stroke="#9aa39b" visibility="hidden"/></svg><div class="ctip"></div>`;
+  const svg = el.querySelector('svg'), fut = el.querySelector('.fut'), cur = el.querySelector('.cur'), vals = el.querySelectorAll('[data-v]'), xh = el.querySelector('.xh'), tip = el.querySelector('.ctip');
+  const xOf = ev => { const r = svg.getBoundingClientRect(); return T0 + Math.max(0, Math.min(1, (ev.clientX - r.left - L) / iw)) * (T1 - T0); };
+  svg.onclick = ev => setTime(xOf(ev));
+  svg.onmousemove = ev => { const x = xOf(ev), sx = X(x); xh.setAttribute('x1', sx); xh.setAttribute('x2', sx); xh.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<div style="color:#9aa39b">${fmt(x)} · click to go there</div>` + o.series.map(s => `<div><i style="background:${s.color}"></i>${s.name}: <b>${(o.fy || num)(valAt(s.pts, x))}</b></div>`).join('');
+    tip.style.display = 'block'; tip.style.position = 'fixed'; tip.style.left = Math.min(innerWidth - 190, ev.clientX + 12) + 'px'; tip.style.top = (ev.clientY - 70) + 'px'; };
+  svg.onmouseleave = () => { xh.setAttribute('visibility', 'hidden'); tip.style.display = 'none'; };
+  return { update(x, all) {
+    const sx = X(all ? T1 : x); cur.setAttribute('x1', sx); cur.setAttribute('x2', sx); cur.setAttribute('visibility', all ? 'hidden' : 'visible');
+    fut.setAttribute('x', sx); fut.setAttribute('width', Math.max(0, L + iw - sx));
+    o.series.forEach((s, k) => vals[k].textContent = (o.fy || num)(valAt(s.pts, all ? T1 : x))); } };
+}
+// four scoreboard scores as small multiples (one line each, so no colours to tell apart)
+function sbMultiples(el, rows, big) {
+  const W = big ? 300 : 150, H = big ? 70 : 30;
+  const series = SB_KEYS.map(([, c, lab]) => ({ lab, pts: [[T0, 0], ...rows.map(([x, r]) => [x, r[c] || 0]), [T1, rows.length ? rows.at(-1)[1][c] || 0 : 0]] }));
+  el.innerHTML = `<div class="sbm ${big ? 'big' : ''}">` + series.map(s => `<div><div class="lab"><span>${s.lab}</span><b data-v></b></div><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"></svg></div>`).join('') + '</div>';
+  const svgs = el.querySelectorAll('svg'), vals = el.querySelectorAll('[data-v]'), parts = [];
+  series.forEach((s, k) => {
+    const mx = Math.max(1, ...s.pts.map(p => p[1])), X = x => (x - T0) / Math.max(1, T1 - T0) * W, Y = y => H - 2 - y / mx * (H - 4);
+    svgs[k].innerHTML = `<line x1="0" x2="${W}" y1="${H - 1}" y2="${H - 1}" stroke="#2c342e"/><path d="${s.pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('')}" fill="none" stroke="${C_ONE}" stroke-width="1.6"/>` +
+      `<rect class="fut" y="0" height="${H}" fill="#171b18" fill-opacity=".72"/><line class="cur" y1="0" y2="${H}" stroke="${getCss('--accent')}" stroke-width="1.2"/>`;
+    svgs[k].style.cursor = 'pointer';
+    svgs[k].onclick = ev => { const r = svgs[k].getBoundingClientRect(); setTime(T0 + (ev.clientX - r.left) / r.width * (T1 - T0)); };
+    parts.push({ s, X, fut: svgs[k].querySelector('.fut'), cur: svgs[k].querySelector('.cur'), v: vals[k] });
+  });
+  return { update(x, all) { for (const q of parts) { const sx = q.X(all ? T1 : x); q.fut.setAttribute('x', sx); q.fut.setAttribute('width', Math.max(0, q.X(T1) - sx));
+    q.cur.setAttribute('x1', sx); q.cur.setAttribute('x2', sx); q.cur.setAttribute('visibility', all ? 'hidden' : 'visible'); q.v.textContent = num(valAt(q.s.pts, all ? T1 : x)); } } };
+}
+// share the width left after the summary card between the charts (scoreboard minis count as one chart)
+function lvWidth(n, fixed) { const W = $('lvBody').clientWidth || 1200; return Math.max(220, Math.min(340, Math.floor((W - fixed - 8 * n - 24) / n) - 18)); }
+function renderLive() {
+  if (!$('live')) return;
+  const D = liveData(), all = lvMode === 'all', i = selPlayer;
+  $('lvMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === lvMode));
+  lvCharts = [];
+  let body = '';
+  if (i == null) {
+    $('lvLinks').innerHTML = `<button class="lnk" id="lvAll">📊 All match stats ↓</button>`;
+    body = `<div class="lv-card" id="lvVs"></div><div class="lv-card" id="lvC1"></div><div class="lv-card" id="lvC2"></div><div class="lv-card" id="lvC3"></div>` + (D.hasSB ? `<div class="lv-card" id="lvC4"></div>` : '');
+    $('lvBody').innerHTML = body;
+    const two = (f, name) => ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], pts: f(tm) }));
+    const cw = lvWidth(D.hasSB ? 4 : 3, 520);
+    lvCharts.push(liveChart($('lvC1'), { title: 'Kills', w: cw, series: two(tm => stepPts(D.K[tm])) }));
+    lvCharts.push(liveChart($('lvC2'), { title: 'On the field', w: cw, series: two(tm => D.alive[tm]) }));
+    if (SCORES.length) {
+      const st = tm => { const out = [[T0, tm === 'allies' ? SCORES[0].us : SCORES[0].nva]]; for (const e of SCORES) { const v = tm === 'allies' ? e.us : e.nva; out.push([e.t, out.at(-1)[1]], [e.t, v]); } out.push([T1, out.at(-1)[1]]); return out; };
+      lvCharts.push(liveChart($('lvC3'), { title: 'Sectors', w: cw, series: two(st), yMax: SECTORS.length || 5 }));
+    } else lvCharts.push(liveChart($('lvC3'), { title: 'Deaths', w: cw, series: two(tm => stepPts(D.D[tm])) }));
+    if (D.hasSB) lvCharts.push(liveChart($('lvC4'), { title: 'Combat score', w: cw, series: two(tm => [[T0, 0], ...D.sbT[tm].map(([x, v]) => [x, v[0]])]) }));
+    $('lvAll').onclick = () => goStats('teams');
+  } else {
+    $('lvLinks').innerHTML = `<button class="lnk" id="lvCard">📋 Full player card ↓</button> <button class="lnk" id="lvBack">✕ Back to the match</button>`;
+    body = `<div class="lv-card" id="lvMe"></div><div class="lv-card" id="lvC1"></div>` + (D.hasSB && D.sbP[i].length ? `<div class="lv-card" id="lvSB"><h5>In-game scoreboard</h5><div id="lvSBm"></div></div>` : '') + `<div class="lv-card" id="lvC3"></div>`;
+    $('lvBody').innerHTML = body;
+    const cw = lvWidth(2, D.hasSB && D.sbP[i].length ? 770 : 430);
+    lvCharts.push(liveChart($('lvC1'), { title: 'Kills &amp; deaths', w: cw, series: [{ name: 'Kills', color: C_KILL, pts: stepPts(D.pk[i]) }, { name: 'Deaths', color: C_DEATH, dash: true, pts: stepPts(D.pd[i]) }] }));
+    if ($('lvSBm')) lvCharts.push(sbMultiples($('lvSBm'), D.sbP[i]));
+    lvCharts.push(liveChart($('lvC3'), { title: 'Distance moved', w: cw, series: [{ name: 'Total', color: C_ONE, pts: [[T0, 0], ...D.dist[i], [T1, D.dist[i].length ? D.dist[i].at(-1)[1] : 0]] }], fy: v => km(v) }));
+    $('lvCard').onclick = () => { cardPlayer = i; goStats('card'); };
+    $('lvBack').onclick = closePlayer;
+  }
+  updateLive();
+  resize();
+}
+function vsRow(lab, a, b, f, better) {   // better: 1 higher is better, -1 lower is better, 0 neutral
+  const tot = (a || 0) + (b || 0), pa = tot ? a / tot * 100 : 50;
+  const w = better && a !== b ? ((a > b) === (better > 0) ? 'a' : 'b') : '';
+  return `<div class="row"><span class="a ${w === 'a' ? 'win' : ''}">${f(a)}</span><span class="lab">${lab}<span class="bar"><span style="width:${pa}%;background:${C_TEAM.allies}"></span><span style="width:${100 - pa}%;background:${C_TEAM.axis}"></span></span></span><span class="b ${w === 'b' ? 'win' : ''}">${f(b)}</span></div>`;
+}
+function updateLive() {
+  if (!$('live') || !LV) return;
+  const D = LV, all = lvMode === 'all', x = all ? T1 : t, i = selPlayer;
+  $('lvTitle').innerHTML = (i == null ? 'Match' : `<span style="color:${TEAM_COLOR[teamAt(i, x)] || 'inherit'}">${esc(P[i].name)}</span>`) + ` <span class="when">${all ? '· whole match' : '· at ' + fmt(t)}</span>`;
+  for (const c of lvCharts) c.update(t, all);
+  if (i == null) {
+    const c = (a, tm) => countLE(a[tm], x), r5 = (a, tm) => c(a, tm) - countLE(a[tm], x - 300);
+    const kd = tm => { const d = c(D.D, tm); return d ? c(D.K, tm) / d : c(D.K, tm); };
+    const sbk = (tm, j) => { const k = lastLE(D.sbT[tm], x); return k < 0 ? 0 : D.sbT[tm][k][1][j]; };
+    const sc = scoreAt(x), EXL = computeExtra();
+    const rows = [
+      vsRow('Kills', c(D.K, 'allies'), c(D.K, 'axis'), num, 1), vsRow('Deaths', c(D.D, 'allies'), c(D.D, 'axis'), num, -1),
+      vsRow('K/D', kd('allies'), kd('axis'), v => v.toFixed(2), 1),
+      all ? vsRow('Team kills', c(D.TK, 'allies'), c(D.TK, 'axis'), num, -1) : vsRow('Kills, last 5 min', r5(D.K, 'allies'), r5(D.K, 'axis'), num, 1),
+      all ? vsRow('Avg on the field', avgSeries(D.alive.allies), avgSeries(D.alive.axis), num, 0) : vsRow('On the field now', onField('allies', x), onField('axis', x), num, 1),
+      sc ? vsRow('Sectors', sc.us, sc.nva, num, 1) : vsRow('Team kills', c(D.TK, 'allies'), c(D.TK, 'axis'), num, -1),
+      D.hasSB ? vsRow('Vehicles destroyed', sbk('allies', 4), sbk('axis', 4), num, 1) : vsRow('Vehicles destroyed (est.)', c(D.VD, 'allies'), c(D.VD, 'axis'), num, 1),
+      ...(D.hasSB ? SB_KEYS.map(([, , lab], j) => vsRow(lab, sbk('allies', j), sbk('axis', j), num, 1)) : []),
+      ...(!all ? [vsRow('Team kills', c(D.TK, 'allies'), c(D.TK, 'axis'), num, -1)] : []),
+      all ? vsRow('Time without commander', EXL.cmd.allies.without, EXL.cmd.axis.without, fmt, -1)
+          : `<div class="row"><span class="a">${cmdAt('allies', x) != null ? '✓' : '<b style="color:var(--tk)">none</b>'}</span><span class="lab">Commander</span><span class="b">${cmdAt('axis', x) != null ? '✓' : '<b style="color:var(--tk)">none</b>'}</span></div>`,
+      all ? '' : vsRow('Squads without a leader', noSL('allies', x), noSL('axis', x), num, -1),
+    ].filter((r, k, a) => r && a.indexOf(r) === k);
+    const half = Math.ceil(rows.length / 2);
+    $('lvVs').innerHTML = `<div class="vs"><div class="hd"><span style="color:${C_TEAM.allies};text-align:right;padding-right:6px">US</span><span></span><span style="color:${C_TEAM.axis};padding-left:6px">NVA</span></div><div class="hd"><span style="color:${C_TEAM.allies};text-align:right;padding-right:6px">US</span><span></span><span style="color:${C_TEAM.axis};padding-left:6px">NVA</span></div>` +
+      rows.map((r, k) => k < half ? [r, rows[k + half] || '<div></div>'] : []).flat().join('') + '</div>';
+  } else {
+    const k = countLE(D.pk[i], x), d = countLE(D.pd[i], x), tkn = countLE(D.ptk[i], x);
+    const lives = buildLives()[i], L = lives.find(L => L.t0 <= x && x <= (L.endT ?? L.t1) + 0.5);
+    const lifeK = L ? L.kills.filter(q => q.a === 'KILL' && q.t <= x).length : 0;
+    const best = Math.max(0, ...lives.filter(L => L.t0 <= x).map(L => L.kills.filter(q => q.a === 'KILL' && q.t <= x).length));
+    const u = unitAt(i, x) || units[i].at(-1) || [];
+    const s = sample(i, x), dn = downSince(i, x);
+    const st = !units[i].length || x < (units[i][0] || [Infinity])[0] ? ['', 'not in the match yet'] : dn != null ? ['down', 'down'] : s ? ['alive', s.speed > 7 ? 'alive · moving fast' : 'alive'] : countLE(D.pd[i], x) && x - D.pd[i][countLE(D.pd[i], x) - 1] < 90 ? ['dead', 'dead · redeploying'] : ['', 'not on the map'];
+    const rank = (arr, mine) => 1 + arr.filter(v => v > mine).length;
+    const kRank = rank(D.pk.map(a => countLE(a, x)), k), players = units.filter(u => u.length && u[0][0] <= x).length;
+    const dm = valAt(D.dist[i], x);
+    const tl = (v, l) => `<div class="ptile"><b>${v}</b><span>${l}</span></div>`;
+    $('lvMe').innerHTML = `<div class="pid"><span class="nm" style="color:${TEAM_COLOR[u[1]] || 'inherit'}">${esc((P[i].clan ? P[i].clan + ' ' : '') + P[i].name)}</span><span class="st ${st[0]}">${st[1]}</span>
+      <span class="sub">${TEAM_NAME[u[1]] || ''} · ${esc(u[2] || '')} · ${ricon(u[3])}${esc(ROLE_NAME[u[3]] || u[3] || '')}${computeExtra().level(i) ? ' · lvl ' + computeExtra().level(i) : ''}${P[i].plat ? ' · ' + PLAT_NAME[P[i].plat] : ''}</span></div><div class="ptiles">` +
+      tl(k, 'kills') + tl(d, 'deaths') + tl(d ? (k / d).toFixed(2) : k, 'K/D') + tl(`#${kRank}<small style="font-size:10px;color:var(--faint)">/${players}</small>`, 'kills rank') + tl(tkn, 'team kills') +
+      (all ? tl(lives.length, 'lives') + tl(fmt(lives.reduce((n, L) => n + L.dur, 0)), 'time alive') : tl(L ? L.n : '–', 'life #') + tl(L ? fmt(x - L.t0) : '–', 'this life')) +
+      (all ? tl(best, 'best streak') : tl(lifeK, 'life kills')) + tl(all ? (lives.length ? fmt(lives.reduce((n, L) => n + L.dur, 0) / lives.length) : '–') : best, all ? 'avg life' : 'best streak') + tl(km(dm), 'moved') + '</div>';
+  }
+}
+// squads with players but no leader at time x
+function noSL(tm, x) {
+  const g = {}; for (let i = 0; i < N; i++) { const u = unitAt(i, x); if (!u || u[1] !== tm || !realSquad(u[2]) || gone(i, x)) continue; (g[u[2]] = g[u[2]] || []).push(u[3]); }
+  return Object.entries(g).filter(([name, roles]) => { const row = HAS_TEAMS ? squadRowAt(tm, name, x) : null; return row ? !row[1] : !roles.some(r => LEADER_ROLES.has(r)); }).length;
+}
+const avgSeries = pts => pts.length ? pts.reduce((n, p) => n + p[1], 0) / pts.length : 0;
+$('lvMode').querySelectorAll('button').forEach(b => b.onclick = () => { lvMode = b.dataset.m; renderLive(); });
+{ let open = true; try { open = localStorage.getItem('hll-live-open') !== '0'; } catch {}
+  const setOpen = o => { $('live').classList.toggle('closed', !o); $('lvToggle').textContent = o ? '▾ Hide' : '▴ Live stats'; try { localStorage.setItem('hll-live-open', o ? '1' : '0'); } catch {} resize(); };
+  $('lvToggle').onclick = () => setOpen($('live').classList.contains('closed'));
+  $('live').classList.toggle('closed', !open); $('lvToggle').textContent = open ? '▾ Hide' : '▴ Live stats'; }
+
+// =====================================================================
+// Player card (stats tab): everything about one player for the whole match
+// =====================================================================
+function renderPlayerCard() {
+  const S = computeStats(), X = computeTactics(), D = liveData(), rows = S.rows;
+  if (cardPlayer == null || !rows.find(r => r.i === cardPlayer)) cardPlayer = (rows.slice().sort((a, b) => b.kills - a.kills)[0] || {}).i ?? null;
+  const el = $('tab-card');
+  if (cardPlayer == null) { el.innerHTML = '<div class="lv-empty">No players in this recording.</div>'; return; }
+  const i = cardPlayer, r = rows.find(r => r.i === i), lives = buildLives()[i], pl = X.pl[i], EXc = computeExtra(), ep = EXc.pl[i];
+  const opts = ['allies', 'axis', null].map(tm => {
+    const list = rows.filter(q => (q.team || null) === tm).sort((a, b) => a.name.localeCompare(b.name));
+    return list.length ? `<optgroup label="${tm ? TEAM_NAME[tm] : 'No team'}">` + list.map(q => `<option value="${q.i}" ${q.i === i ? 'selected' : ''}>${esc(q.name)} (${q.kills}/${q.deaths})</option>`).join('') + '</optgroup>' : ''; }).join('');
+  const rk = f => { const mine = f(r); if (!(mine > 0)) return ''; return `<span class="rk">#${1 + rows.filter(q => f(q) > mine).length}/${rows.length}</span>`; };
+  const tile = (v, l, f) => [v + (f ? rk(f) : ''), l];
+  const sb = r.sb, squads = [...new Set(lives.map(L => L.squad).filter(Boolean))], roles = Object.entries(r.roleTime).sort((a, b) => b[1] - a[1]);
+  let h = `<div class="pc-head"><select id="pcSel">${opts}</select>
+    <span class="pc-name" style="color:${C_TEAM[r.team] || 'inherit'}">${esc((P[i].clan ? P[i].clan + ' ' : '') + P[i].name)}</span>
+    <span class="pc-sub">${TEAM_NAME[r.team] || ''} · ${esc(squads.join(', '))} · level ${EXc.level(i) || '–'}${P[i].plat ? ' · ' + PLAT_NAME[P[i].plat] : ''}${P[i].hours != null ? ` · ${Math.round(P[i].hours)} h on the server (${P[i].sessions || 0} sessions)` : ''}</span>
+    <button id="pcShow">▶ Show on the replay</button>${ON_SITE && P[i].hk ? `<a class="sub" href="/hof#p=${P[i].hk}" style="text-decoration:none">🏆 Career in the Hall of fame →</a>` : ''}</div>`;
+  h += `<div class="st-cat">Combat <small>#rank among the ${rows.length} players of the match</small></div>` + tiles([
+    tile(r.kills, 'kills', q => q.kills), tile(r.deaths, 'deaths'), tile(r.kd.toFixed(2), 'K/D', q => q.kills >= 5 ? q.kd : 0), tile(r.tks, 'team kills'),
+    tile(r.streak, 'best killstreak', q => q.streak), tile(r.kpm.toFixed(2), 'kills per minute alive', q => q.kills >= 5 && q.alive > 300 ? q.kpm : 0),
+    tile(Math.round(r.longest) + ' m', 'longest kill', q => q.longest), tile(Math.round(r.avgDist) + ' m', 'average kill distance'),
+    tile(S.hasSB && sb ? sb.vdestroyed : r.vehEst + (S.hasSB ? '' : ' <small style="font-size:12px;color:var(--faint)">est.</small>'), 'vehicles destroyed', q => S.hasSB && q.sb ? q.sb.vdestroyed : q.vehEst),
+    tile(r.deathsByTk, 'killed by own team'), tile(ep.shut, 'shutdowns (ended a 5+ streak)', q => EXc.pl[q.i].shut),
+  ]);
+  if (sb) h += `<div class="st-cat">In-game scoreboard</div>` + tiles([
+    tile(num(sb.combat), 'combat', q => q.sb ? q.sb.combat : 0), tile(num(sb.offense), 'offense', q => q.sb ? q.sb.offense : 0),
+    tile(num(sb.defense), 'defense', q => q.sb ? q.sb.defense : 0), tile(num(sb.support), 'support', q => q.sb ? q.sb.support : 0),
+    tile(num(sb.vkills), 'kills in vehicles', q => q.sb ? q.sb.vkills : 0)]);
+  h += `<div class="st-cat">Teamwork &amp; positioning</div>` + tiles([
+    tile(pl.avenged, 'avenged teammates', q => X.pl[q.i].avenged), tile(pl.traded, 'times his death was avenged'),
+    tile(fmt(pl.onPoint), 'time on the active point', q => X.pl[q.i].onPoint), tile(pl.pointKills, 'kills on the active point', q => X.pl[q.i].pointKills),
+    tile(pl.campedDeaths, 'killed within 30 s of spawning'), ...(pl.carried ? [tile(pl.carried, 'players carried (est.)', q => X.pl[q.i].carried)] : []),
+    ...(ep.cmdTime ? [tile(fmt(ep.cmdTime), 'time as commander')] : []), ...(ep.chat ? [tile(ep.chat, `chat messages (${ep.chatUnit} squad, ${ep.chatTeam} team)`)] : []),
+    ...(ep.rage ? [tile(ep.rage, 'left within 30 s of a death')] : []), ...(ep.leftEarly ? [['yes', 'left before the end']] : [])]);
+  h += `<div class="st-cat">Lives &amp; movement</div>` + tiles([
+    tile(r.lives, 'lives'), tile(fmt(r.alive), 'time alive', q => q.alive), tile(r.lives ? fmt(r.alive / r.lives) : '–', 'average life'), tile(fmt(r.longestLife), 'longest life', q => q.longestLife),
+    tile(num(r.steps), 'steps walked', q => q.steps), tile(km(r.walk), 'walked'), ...(r.drive > 50 ? [tile(km(r.drive), 'driven')] : []), ...(r.tank > 50 ? [tile(km(r.tank), 'in tanks')] : []),
+    ...(r.fly > 50 ? [tile(km(r.fly), 'flown')] : []), ...(r.boat > 50 ? [tile(km(r.boat), 'by boat')] : [])]);
+  h += `<div class="st-cat">Over the match <small>click a chart to jump the replay there</small></div><div class="charts"><div class="chart" id="pcKD"></div>${D.sbP[i].length ? '<div class="chart" id="pcSB"><h4>In-game scoreboard</h4><div class="sub2">each score on its own scale</div><div id="pcSBm"></div></div>' : ''}<div class="chart" id="pcW"></div><div class="chart" id="pcDist"></div></div>`;
+  // weapons, victims, killers, roles
+  const wc = {}; lives.forEach(L => L.kills.forEach(k => { if (k.a === 'KILL') wc[k.w || '?'] = (wc[k.w || '?'] || 0) + 1; }));
+  const vic = {}, kil = {}; for (const k of kills) { if (k.a !== 'KILL') continue; if (k.k === i) vic[k.v] = (vic[k.v] || 0) + 1; if (k.v === i) kil[k.k] = (kil[k.k] || 0) + 1; }
+  const list = (title, hint, o, f) => `<div class="board"><h4>${title}<span>${hint}</span></h4>` + (Object.keys(o).length ? '<ol>' + Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `<li ${f.i ? `data-i="${k}"` : ''}><span class="nm">${f.n(k)}</span><span class="val">${f.v ? f.v(v) : v}</span></li>`).join('') + '</ol>' : '<div class="empty">Nothing recorded</div>') + '</div>';
+  h += `<div class="st-cat">Details</div><div class="pc-cols">` +
+    list('Weapons', 'kills', wc, { n: w => `${esc(w)} <span style="color:var(--faint)">· ${wcat(w)}</span>` }) +
+    list('Killed most', 'click to open', vic, { i: 1, n: v => `<span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C_TEAM[teamAt(+v, T1)] || '#888'};margin-right:6px"></span>${esc(P[v].name)}` }) +
+    list('Killed by', 'click to open', kil, { i: 1, n: v => `<span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C_TEAM[teamAt(+v, T1)] || '#888'};margin-right:6px"></span>${esc(P[v].name)}` }) +
+    list('Roles played', 'time', Object.fromEntries(roles), { n: x => ricon(x) + esc(ROLE_NAME[x] || x), v: fmt }) +
+    list('Squads', 'time in each', ep.squads, { n: k => { const [tm, sq] = k.split(':'); const q = EXc.lead[k]; return `<span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C_TEAM[tm]};margin-right:6px"></span>${esc(sq)}${q && q.type ? ` <span style="color:var(--faint)">· ${esc(q.type)}</span>` : ''}`; }, v: fmt }) + '</div>';
+  h += `<div class="st-cat">Each life <small>click a row to watch it on the replay</small></div><div class="tbl-wrap"><table class="st lives"><thead><tr><th>Life</th><th>Role</th><th>Squad</th><th>Spawn (est.)</th><th>Start</th><th>Duration</th><th>Kills</th><th>Moved</th><th>How it ended</th></tr></thead><tbody>` +
+    lives.map((L, n) => { const nk = L.kills.filter(k => k.a === 'KILL').length, mv = L.foot + L.ride;
+      const end = L.death ? (L.death.k === i ? 'killed himself' : `killed by ${esc(P[L.death.k].name)} · ${esc(L.death.w || '?')}${L.death.a === 'TEAM KILL' ? ' (team kill)' : ''}`) : esc(END_LABEL[L.end] || L.end);
+      return `<tr data-n="${n}"><td>${L.n}</td><td>${ricon(L.role)}${esc(ROLE_NAME[L.role] || L.role || '')}</td><td>${esc(L.squad || '')}</td><td>${esc(SPAWN_LABEL[L.spawn] || L.spawn)}</td><td>${fmt(L.t0)}</td><td>${fmt(L.dur)}</td><td>${nk}</td><td>${km(mv)}</td><td style="text-align:left">${end}</td></tr>`; }).join('') + '</tbody></table></div>';
+  el.innerHTML = h;
+  lineChart($('pcKD'), 'Kills &amp; deaths', 'running total', [{ name: 'Kills', color: C_KILL, pts: stepPts(D.pk[i]) }, { name: 'Deaths', color: C_DEATH, pts: stepPts(D.pd[i]) }], num, { step: true });
+  if ($('pcSBm')) sbMultiples($('pcSBm'), D.sbP[i], true).update(T1, true);
+  const cats = [...new Set(WCAT.map(c => c[0]).concat(['Small arms']))];
+  barChart($('pcW'), 'Kills by weapon type', 'what he killed with', cats, [{ name: P[i].name, color: C_KILL, vals: cats.map(c => r.cat[c] || 0) }]);
+  const bins = [[0, 25], [25, 50], [50, 100], [100, 200], [200, 400], [400, 1e9]];
+  const ds = kills.filter(k => k.a === 'KILL' && k.k === i && !ABILITY_RE.test(k.w || '')).map(k => { const a = sample(i, k.t - 0.5), b = sample(k.v, k.t - 0.5); return a && b ? Math.hypot(a.x - b.x, a.y - b.y) / 100 : null; }).filter(d => d != null);
+  barChart($('pcDist'), 'Kill distances', 'how far his victims were', bins.map(([a, b]) => b > 1e8 ? `${a} m +` : `${a}–${b} m`), [{ name: P[i].name, color: C_KILL, vals: bins.map(([a, b]) => ds.filter(d => d >= a && d < b).length) }]);
+  // the charts here are for the whole match; a click jumps the replay
+  el.querySelectorAll('#pcKD svg').forEach(svg => svg.addEventListener('click', ev => { const rr = svg.getBoundingClientRect(), sx = (ev.clientX - rr.left) / rr.width * 560; if (sx < 40 || sx > 514) return; goPlayer(i); setTime(T0 + (sx - 40) / 474 * (T1 - T0)); }));
+  $('pcSel').onchange = e => { cardPlayer = +e.target.value; renderPlayerCard(); };
+  $('pcShow').onclick = () => goPlayer(i);
+  el.querySelectorAll('.board li[data-i]').forEach(li => li.onclick = () => { cardPlayer = +li.dataset.i; renderPlayerCard(); });
+  el.querySelectorAll('table.lives tbody tr').forEach(tr => tr.onclick = () => { goPlayer(i); selectLife(+tr.dataset.n); });
+}
+
+// =====================================================================
+// Squad tracking: pick one or more squads, each gets its own colour,
+// its path is drawn on the map and the other soldiers are dimmed.
+// Colours are bright for the map; each squad also carries its first letter (not colour alone).
+// =====================================================================
+const SQ_COLORS = ['#ffd23f', '#2ee6c0', '#ff6fd8', '#9bea3c', '#ff9a3c', '#b39dff', '#f2f2f2'];
+const sqKey = (team, squad) => team + '|' + squad;
+const SQ_LIST = { allies: new Map(), axis: new Map() };   // squad -> players who were in it
+units.forEach((us, i) => us.forEach(u => { if (!SQ_LIST[u[1]] || !u[2] || u[2] === 'unassigned') return;
+  const m = SQ_LIST[u[1]]; (m.get(u[2]) || m.set(u[2], new Set()).get(u[2])).add(i); }));
+const SQKEY = 'hll-replay-squads-' + (R.meta.server || '') + '-' + (R.meta.start_utc || '');
+let SQ = new Map(), sqTrail = 300, sqDim = true;
+try { const o = JSON.parse(localStorage.getItem(SQKEY) || 'null'); if (o) { SQ = new Map(o.sq); sqTrail = o.trail ?? 300; sqDim = o.dim ?? true; } } catch {}
+const sqSave = () => { try { localStorage.setItem(SQKEY, JSON.stringify({ sq: [...SQ], trail: sqTrail, dim: sqDim })); } catch {} };
+const sqLetter = sq => sq === 'command' ? 'C' : String(sq)[0].toUpperCase();
+function toggleSquad(team, squad) {
+  const k = sqKey(team, squad);
+  if (SQ.has(k)) SQ.delete(k);
+  else { const used = new Set(SQ.values()); SQ.set(k, SQ_COLORS.find(c => !used.has(c)) || SQ_COLORS[SQ.size % SQ_COLORS.length]); }
+  sqSave(); renderSquads(); if (selPlayer == null) renderTeams(); draw();
+}
+function cycleSquadColor(k) { const c = SQ.get(k), n = SQ_COLORS[(SQ_COLORS.indexOf(c) + 1) % SQ_COLORS.length]; SQ.set(k, n); sqSave(); renderSquads(); if (selPlayer == null) renderTeams(); draw(); }
+function renderSquads() {
+  const el = $('squads'); if (!el) return;
+  const chips = team => [...SQ_LIST[team].keys()].sort((a, b) => a === 'command' ? -1 : b === 'command' ? 1 : String(a).localeCompare(String(b))).map(sq => {
+    const k = sqKey(team, sq), c = SQ.get(k);
+    return `<button class="sqc ${c ? 'on' : ''}" data-t="${team}" data-s="${esc(sq)}" style="${c ? `background:${c};border-color:${c};color:#111` : `border-color:${TEAM_COLOR[team]}66`}" title="${c ? 'Click: remove · right-click: change colour' : 'Track this squad'}">${esc(sq)}</button>`; }).join('');
+  el.innerHTML = `<h2>Track squads <span class="sqh">click one or more · shift+click a soldier on the map</span></h2>
+    <div class="sqrow"><span style="color:${TEAM_COLOR.allies}">US</span>${chips('allies')}</div>
+    <div class="sqrow"><span style="color:${TEAM_COLOR.axis}">NVA</span>${chips('axis')}</div>
+    ${SQ.size ? `<div class="sqopts"><label>Path <select id="sqTrail">${[[60, 'last 1 min'], [300, 'last 5 min'], [900, 'last 15 min'], [0, 'whole match']].map(([v, l]) => `<option value="${v}" ${v === sqTrail ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label><input type="checkbox" id="sqDim" ${sqDim ? 'checked' : ''}> Dim others</label><button id="sqClear">Clear</button></div>` : ''}`;
+  el.querySelectorAll('.sqc').forEach(b => {
+    b.onclick = () => toggleSquad(b.dataset.t, b.dataset.s);
+    b.oncontextmenu = e => { e.preventDefault(); const k = sqKey(b.dataset.t, b.dataset.s); if (SQ.has(k)) cycleSquadColor(k); };
+  });
+  if ($('sqTrail')) {
+    $('sqTrail').onchange = e => { sqTrail = +e.target.value; sqSave(); draw(); };
+    $('sqDim').onchange = e => { sqDim = e.target.checked; sqSave(); draw(); };
+    $('sqClear').onclick = () => { SQ.clear(); sqSave(); renderSquads(); if (selPlayer == null) renderTeams(); draw(); };
+  }
+}
+function squadOf(i, tt) { const u = unitAt(i, tt); return u ? sqKey(u[1], u[2]) : null; }
+// paths of the tracked squads: each member's positions while he was in that squad (a death breaks the line)
+function drawSquadTrails(zoom) {
+  const from = sqTrail ? Math.max(T0, t - sqTrail) : T0;
+  for (const [k, col] of SQ) {
+    const [team, squad] = k.split('|'), members = SQ_LIST[team] && SQ_LIST[team].get(squad); if (!members) continue;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const i of members) {
+      const tr = tracks[i]; let k0 = Math.max(0, bisect(tr, from)); const segs = []; let cur = [];
+      for (let j = k0; j < tr.length && tr[j][0] <= t; j++) {
+        const q = tr[j];
+        if (isNaN(q[1]) || squadOf(i, q[0]) !== k) { if (cur.length > 1) segs.push(cur); cur = []; continue; }
+        cur.push(scr(q[1], q[2]));
+      }
+      const now = sample(i, t); if (now && squadOf(i, t) === k && cur.length) cur.push(scr(now.x, now.y));
+      if (cur.length > 1) segs.push(cur);
+      for (const pass of [0, 1]) {   // dark outline, then the colour
+        ctx.strokeStyle = pass ? col : 'rgba(0,0,0,.55)'; ctx.lineWidth = pass ? 2 : 4; ctx.globalAlpha = pass ? 0.9 : 0.6;
+        for (const sgm of segs) { ctx.beginPath(); sgm.forEach(([x, y], n) => n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+// squad colour on a soldier: a thick ring and the squad's letter
+function drawSquadMark(p, zoom) {
+  const col = SQ.get(sqKey(p.team, p.squad)); if (!col || p.down) return;
+  const [x, y] = scr(p.x, p.y), R2 = (opts.ricons && RICON[p.role] ? Math.max(7.5, 3.8 * zoom * 1.75) : 3.8 * zoom) + 3;
+  ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.arc(x, y, R2, 0, 7); ctx.stroke();
+  ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.arc(x, y, R2, 0, 7); ctx.stroke();
+  const fs = Math.max(9, 9.5 * Math.min(zoom, 1.5)); ctx.font = `800 ${fs}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(sqLetter(p.squad), x + R2 + 2, y - R2 * 0.6);
+  ctx.fillStyle = col; ctx.fillText(sqLetter(p.squad), x + R2 + 2, y - R2 * 0.6);
+}
+function drawSquadLegend() {
+  if (!SQ.size) return;
+  const W = cv.width / DPR, rows = [...SQ].map(([k, c]) => { const [team, sq] = k.split('|'); return { c, t: `${TEAM_NAME[team]} · ${sq}`, n: [...(SQ_LIST[team].get(sq) || [])].filter(i => squadOf(i, t) === k && sample(i, t) && downSince(i, t) == null).length }; });
+  ctx.font = '600 12px system-ui'; const w = Math.max(...rows.map(r => ctx.measureText(r.t + '  0 alive').width)) + 34, h = rows.length * 18 + 10;
+  const x0 = 12, y0 = $('notice').style.display === 'block' ? 96 : 60;
+  ctx.fillStyle = 'rgba(15,18,16,.88)'; ctx.strokeStyle = '#2c342e'; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 6); ctx.fill(); ctx.stroke();
+  rows.forEach((r, n) => { const y = y0 + 14 + n * 18; ctx.fillStyle = r.c; ctx.fillRect(x0 + 9, y - 1.5, 14, 3);
+    ctx.fillStyle = '#e6e8e3'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(r.t, x0 + 29, y);
+    ctx.fillStyle = '#9aa39b'; ctx.textAlign = 'right'; ctx.fillText(r.n + ' alive', x0 + w - 8, y); });
+}
+
+// =====================================================================
+// More stats: commanders, squad leaders, experience, platforms, server, chat,
+// shutdowns, momentum, role matrix, death traps, travel times.
+// Commander and squad-leader times also work on older recordings (from the roles);
+// squad scores, platforms, queue and chat need recordings from 2026-10-19 on.
+// =====================================================================
+const TL = R.teams || [], HAS_TEAMS = TL.length > 0;
+const LEADER_ROLES = new Set(['squadleader', 'tankcommander', 'spotter']);
+const PLAT_NAME = { pc: 'PC', xbox: 'Xbox', ps: 'PlayStation' };
+// commander and squads over time, from teams.jsonl (newer recordings)
+const TCMD = { allies: [], axis: [] }, TSQ = { allies: {}, axis: {} }, TG = [];
+for (const l of TL) {
+  if (l.c) for (const tm of ['allies', 'axis']) TCMD[tm].push([l.t, l.c[tm] ?? null]);
+  if (l.sq) for (const tm of ['allies', 'axis']) for (const [name, row] of Object.entries(l.sq[tm] || {})) (TSQ[tm][name] = TSQ[tm][name] || []).push([l.t, row]);
+  if (l.g) TG.push([l.t, ...l.g]);
+}
+function cmdAt(tm, x) {   // player index of the team's commander at time x, or null
+  if (TCMD[tm].length) { const k = lastLE(TCMD[tm], x); return k < 0 ? null : TCMD[tm][k][1]; }
+  for (let i = 0; i < N; i++) { const u = unitAt(i, x); if (u && u[1] === tm && u[3] === 'armycommander' && units[i][0][0] <= x && !gone(i, x)) return i; }
+  return null;
+}
+// connected or not at time x (from the CONNECTED / DISCONNECTED lines)
+const CONN = P.map(() => []); for (const e of R.events) if ((e.a === 'CONNECTED' || e.a === 'DISCONNECTED') && e.k != null) CONN[e.k].push([e.t, e.a === 'CONNECTED' ? 1 : 0]);
+// a player who disappears from the map and never comes back before the end has left (even when the log missed it)
+const LEFT_AT = tracks.map(tr => { const q = tr[tr.length - 1]; return q && isNaN(q[1]) ? q[0] : Infinity; });
+const gone = (i, x) => { if (!units[i].length || FIRST_SEEN[i] > x + 1) return true; const c = CONN[i], k = lastLE(c, x);
+  if (k >= 0 && c[k][1] === 0) return true; return x - LEFT_AT[i] > 90 && T1 - LEFT_AT[i] > 90; };
+function squadRowAt(tm, name, x) { const a = TSQ[tm][name]; if (!a) return null; const k = lastLE(a, x); return k < 0 ? null : a[k][1]; }
+let EX = null;
+function computeExtra() {
+  if (EX) return EX;
+  const lives = buildLives(), realKills = kills.filter(k => k.a === 'KILL' && k.k !== k.v);
+  const X = { pl: P.map(() => ({ shut: 0, chat: 0, chatTeam: 0, chatUnit: 0, rage: 0, leftEarly: false, switched: false, cmdTime: 0, squads: {} })) };
+  // ---- shutdowns: killing a player who had 5+ kills in his current life
+  X.shutList = [];
+  for (const k of realKills) {
+    const L = (lives[k.v] || []).find(L => L.t0 <= k.t + 1 && k.t <= (L.endT ?? L.t1) + 6); if (!L) continue;
+    const streak = L.kills.filter(q => q.a === 'KILL' && q.t < k.t).length;
+    if (streak >= 5) { X.pl[k.k].shut++; X.shutList.push({ t: k.t, k: k.k, v: k.v, streak, w: k.w }); }
+  }
+  // ---- momentum: kills of each team every 5 minutes
+  const BIN = 300, nb = Math.max(1, Math.ceil((T1 - T0) / BIN));
+  X.mom = { bin: BIN, allies: new Array(nb).fill(0), axis: new Array(nb).fill(0) };
+  for (const k of realKills) { const tm = tOf(k.k, k.t); if (X.mom[tm] && k.t >= T0) X.mom[tm][Math.min(nb - 1, Math.floor((k.t - T0) / BIN))]++; }
+  // ---- role against role
+  const gOf = r => (ROLE_TO_GROUPS[r] || ['inf']).filter(g => g !== 'sl' || r !== 'tankcommander')[0];
+  X.matrix = {}; for (const k of realKills) { const a = gOf(rOf(k.k, k.t)), b = gOf(rOf(k.v, k.t)); const key = a + '>' + b; X.matrix[key] = (X.matrix[key] || 0) + 1; }
+  // ---- death traps: per grid square, deaths of a team there vs kills it made there
+  const cells = {};
+  for (const k of realKills) {
+    const vt = tOf(k.v, k.t), kt = tOf(k.k, k.t), b = posAt(k.v, k.t); if (!b || !vt || ABILITY_RE.test(k.w || '')) continue;
+    const c = cellOf(b.x, b.y); (cells[vt + '|' + c] = cells[vt + '|' + c] || { team: vt, cell: c, deaths: 0, kills: 0 }).deaths++;
+    const a = posAt(k.k, k.t); if (a && kt) { const c2 = cellOf(a.x, a.y); (cells[kt + '|' + c2] = cells[kt + '|' + c2] || { team: kt, cell: c2, deaths: 0, kills: 0 }).kills++; }
+  }
+  X.traps = Object.values(cells).filter(c => c.deaths >= 6).map(c => ({ ...c, ratio: c.kills / c.deaths })).sort((a, b) => a.ratio - b.ratio || b.deaths - a.deaths).slice(0, 12);
+  // ---- travel: from the spawn to the active strongpoint (same life)
+  const pts = SECTORS.map((s, si) => active[si] == null ? null : s.strongpoints[active[si]]).filter(Boolean);
+  X.travel = {};
+  lives.flat().forEach(L => {
+    if (L.spawn === 'start' || !L.team) return; const s0 = L.pts[0];
+    if (pts.some(p => Math.hypot(p.x - s0[1], p.y - s0[2]) <= p.r)) return;   // spawned on the point itself
+    const hit = L.pts.find(q => pts.some(p => Math.hypot(p.x - q[1], p.y - q[2]) <= p.r)); if (!hit) return;
+    const kind = { HQ: 'HQ', garrison: 'Garrison / tunnel', outpost: 'Outpost', spawn: 'Other spawn' }[L.spawn] || 'Other spawn';
+    const key = L.team + '|' + kind; (X.travel[key] = X.travel[key] || []).push(hit[0] - L.t0);
+  });
+  // ---- leaving, rage quits, team switches
+  const lastSeen = tracks.map(tr => tr.length ? tr[tr.length - 1][0] : 0);
+  for (const e of R.events) {
+    if (e.a === 'DISCONNECTED' && e.k != null) {
+      const d = (DEATHS[e.k] || []).filter(x => x <= e.t + 1).pop();
+      if (d != null && e.t - d <= 30) X.pl[e.k].rage++;
+      if (e.t < T1 - 180 && !R.events.some(c => c.a === 'CONNECTED' && c.k === e.k && c.t > e.t)) X.pl[e.k].leftEarly = true;
+    }
+    if (e.a === 'CHAT' && e.k != null) { X.pl[e.k].chat++; if (e.ch === 'team') X.pl[e.k].chatTeam++; if (e.ch === 'unit') X.pl[e.k].chatUnit++; }
+  }
+  units.forEach((us, i) => { const tms = new Set(us.map(u => u[1]).filter(tm => tm === 'allies' || tm === 'axis')); X.pl[i].switched = tms.size > 1; });
+  X.chat = { all: 0, team: 0, unit: 0, bySquad: {} };
+  for (const e of R.events) if (e.a === 'CHAT') { X.chat[e.ch] = (X.chat[e.ch] || 0) + 1; if (e.k != null) { const u = unitAt(e.k, e.t); if (u && u[2]) { const key = u[1] + ':' + u[2]; X.chat.bySquad[key] = (X.chat.bySquad[key] || 0) + 1; } } }
+  X.notices = R.events.filter(e => /^(VOTE|ADMIN|TK AUTO|MESSAGE)/.test(e.a));
+  // ---- commanders and squad leaders, every 10 s
+  X.cmd = { allies: { without: 0, total: 0, who: {} }, axis: { without: 0, total: 0, who: {} } };
+  X.lead = {};   // team:squad -> {exists, without, type}
+  for (let x = T0 + 5; x <= T1; x += 10) {
+    for (const tm of ['allies', 'axis']) { const c = cmdAt(tm, x); X.cmd[tm].total += 10; if (c == null) X.cmd[tm].without += 10; else { X.cmd[tm].who[c] = (X.cmd[tm].who[c] || 0) + 10; X.pl[c].cmdTime += 10; } }
+    const groups = {};
+    for (let i = 0; i < N; i++) { const u = unitAt(i, x); if (!u || !realSquad(u[2]) || !(u[1] === 'allies' || u[1] === 'axis') || gone(i, x)) continue;
+      const key = u[1] + ':' + u[2]; (groups[key] = groups[key] || []).push(u[3]); X.pl[i].squads[key] = (X.pl[i].squads[key] || 0) + 10; }
+    const keys = new Set(Object.keys(groups));
+    if (HAS_TEAMS) for (const tm of ['allies', 'axis']) for (const name in TSQ[tm]) { const row = squadRowAt(tm, name, x); if (row) keys.add(tm + ':' + name); }
+    for (const key of keys) {
+      const [tm, name] = key.split(':'), row = HAS_TEAMS ? squadRowAt(tm, name, x) : null, roles = groups[key] || [];
+      if (!roles.length && !row) continue;
+      const Q = X.lead[key] = X.lead[key] || { team: tm, name, exists: 0, without: 0, type: null, max: 0 };
+      Q.exists += 10; Q.max = Math.max(Q.max, row ? row[2] : roles.length);
+      const has = row ? !!row[1] : roles.some(r => LEADER_ROLES.has(r)); if (!has) Q.without += 10;
+      Q.type = row ? row[0] : (Q.type || (roles.some(r => TANK_ROLES.has(r)) ? 'armor' : roles.some(r => r === 'sniper' || r === 'spotter') ? 'recon' : 'infantry'));
+    }
+  }
+  // game's own squad scores (newer recordings): the last row of each squad
+  X.sqScore = {}; for (const tm of ['allies', 'axis']) for (const [name, a] of Object.entries(TSQ[tm])) { const last = a.filter(r => r[1]).pop(); if (last) X.sqScore[tm + ':' + name] = last[1]; }
+  // ---- experience and platforms
+  const S = computeStats();
+  X.level = i => P[i].level || (S.rows.find(r => r.i === i) || {}).sb?.level || 0;
+  X.hasPlat = P.some(p => p.plat);
+  EX = X; return X;
+}
+// mirrored bars: US kills up, NVA kills down, every 5 minutes; dashed lines = score changes
+function momentumChart(el, M) {
+  const W = 560, H = 200, L = 34, Rm = 10, Tp = 10, B = 22, iw = W - L - Rm, ih = H - Tp - B, mid = Tp + ih / 2, n = M.allies.length;
+  const mx = niceMax(Math.max(1, ...M.allies, ...M.axis)), bw = iw / n, Y = v => v / mx * ih / 2;
+  let g = `<line x1="${L}" x2="${L + iw}" y1="${mid}" y2="${mid}" stroke="#46524a"/>`;
+  for (const v of [mx, mx / 2]) for (const s of [-1, 1]) g += `<line x1="${L}" x2="${L + iw}" y1="${mid - s * Y(v)}" y2="${mid - s * Y(v)}" stroke="#2c342e"/><text x="${L - 5}" y="${mid - s * Y(v) + 4}" text-anchor="end" fill="#6b746c" font-size="10.5">${num(v)}</text>`;
+  for (const e of SCORES) { const x = L + (e.t - T0) / Math.max(1, T1 - T0) * iw; if (x > L + 2) g += `<line x1="${x}" x2="${x}" y1="${Tp}" y2="${Tp + ih}" stroke="#9aa39b" stroke-dasharray="3 3" stroke-width="1"><title>${fmt(e.t)} · score ${e.us}–${e.nva}</title></line>`; }
+  for (let k = 0; k < n; k++) {
+    const x = L + k * bw + 1, w = Math.max(1, bw - 2), a = Y(M.allies[k]), b = Y(M.axis[k]), t0 = T0 + k * M.bin;
+    if (a) g += `<path d="M${x},${mid}v${-Math.max(0, a - 3)}a3,3 0 0 1 3,-3h${w - 6}a3,3 0 0 1 3,3v${Math.max(0, a - 3)}z" fill="${C_TEAM.allies}"><title>${fmt(t0)}–${fmt(t0 + M.bin)} · US ${M.allies[k]} kills · NVA ${M.axis[k]}</title></path>`;
+    if (b) g += `<path d="M${x},${mid}v${Math.max(0, b - 3)}a3,3 0 0 0 3,3h${w - 6}a3,3 0 0 0 3,-3v${-Math.max(0, b - 3)}z" fill="${C_TEAM.axis}"><title>${fmt(t0)}–${fmt(t0 + M.bin)} · US ${M.allies[k]} kills · NVA ${M.axis[k]}</title></path>`;
+  }
+  for (let k = 0; k <= 4; k++) { const x = T0 + (T1 - T0) * k / 4; g += `<text x="${L + (x - T0) / Math.max(1, T1 - T0) * iw}" y="${H - 5}" text-anchor="middle" fill="#6b746c" font-size="11">${fmt(x)}</text>`; }
+  el.innerHTML = `<h4>Momentum</h4><div class="sub2">kills every 5 minutes: US above, NVA below · dashed lines = the score changed</div><div class="lg"><span><i style="background:${C_TEAM.allies}"></i>US</span><span><i style="background:${C_TEAM.axis}"></i>NVA</span></div><svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+}
+const pctStr = v => v == null || isNaN(v) ? '–' : Math.round(100 * v) + '%';
+// ---------- Teams tab: commanders, squad leaders, experience, server ----------
+function extraTeamsHTML() {
+  const X = computeExtra(), S = computeStats(), dot = tm => `<span class="dot" style="background:${C_TEAM[tm]}"></span>`;
+  const tbl = (head, rows) => `<div class="tbl-wrap"><table class="st"><thead><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  let h = `<div class="st-cat">Command <small>sampled every 10 s${HAS_TEAMS ? '' : ' · from the players\' roles'}</small></div>` +
+    tbl(['Team', 'Time with a commander', 'Without a commander', 'Commanders', 'Squad time without a leader', 'Squads that lost their leader'],
+      ['allies', 'axis'].map(tm => { const c = X.cmd[tm], sq = Object.values(X.lead).filter(q => q.team === tm);
+        const ex = sq.reduce((n, q) => n + q.exists, 0), wo = sq.reduce((n, q) => n + q.without, 0);
+        return `<tr><td>${dot(tm)}${TEAM_NAME[tm]}</td><td>${pctStr(1 - c.without / Math.max(1, c.total))}</td><td>${fmt(c.without)}</td>
+          <td style="text-align:left">${Object.entries(c.who).sort((a, b) => b[1] - a[1]).map(([i, s2]) => `<a href="#" data-i="${i}" class="plink">${esc(P[i].name)}</a> ${fmt(s2)}`).join(' · ') || '–'}</td>
+          <td>${pctStr(wo / Math.max(1, ex))} <span style="color:var(--faint)">(${fmt(wo)})</span></td><td>${sq.filter(q => q.without >= 60).length} / ${sq.length}</td></tr>`; }));
+  // experience & platforms
+  const lv = tm => S.rows.filter(r => r.team === tm).map(r => X.level(r.i)).filter(v => v > 0);
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+  const hrs = tm => S.rows.filter(r => r.team === tm).map(r => P[r.i].hours).filter(v => v != null);
+  h += `<div class="st-cat">Experience &amp; platforms <small>${X.hasPlat ? 'level from the game · time played = total time seen on this server by CRCON' : 'level from the game · platforms and time played are saved for matches recorded from October 19'}</small></div>` +
+    tiles([[Math.round(avg(lv('allies'))) || '–', 'US average level'], [Math.round(avg(lv('axis'))) || '–', 'NVA average level'],
+      ...(X.hasPlat ? [[Math.round(median(hrs('allies'))) + ' h', 'US median time on the server'], [Math.round(median(hrs('axis'))) + ' h', 'NVA median time on the server'],
+        [S.rows.filter(r => (P[r.i].hours ?? 99) < 5).length, 'new players (under 5 h on the server)']] : [])]) +
+    `<div class="charts" style="margin-top:8px"><div class="chart" id="chLevel"></div>${X.hasPlat ? '<div class="chart" id="chPlat"></div><div class="chart" id="chPlatKD"></div>' : ''}</div>`;
+  // server & moderation
+  const cnt = f => ['allies', 'axis'].map(tm => S.rows.filter(r => r.team === tm && f(r)).length);
+  const rows2 = [['Left before the end', r => X.pl[r.i].leftEarly], ['Left within 30 s of a death', r => X.pl[r.i].rage > 0], ['Switched teams', r => X.pl[r.i].switched], ...(HAS_TEAMS ? [['Wrote in chat', r => X.pl[r.i].chat > 0]] : [])];
+  h += `<div class="st-cat">Server &amp; moderation <small>${HAS_TEAMS ? 'queue from the game state every 15 s' : 'queue, chat and admin notices are saved for matches recorded from October 19'} · chat is counted, its text is never saved</small></div>` +
+    `<div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">US</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">NVA</div>` +
+    rows2.map(([lab, f]) => { const [a, b] = cnt(f); return `<div class="us">${a}</div><div class="lab">${lab}</div><div>${b}</div>`; }).join('') + '</div>' +
+    tiles([...(TG.length ? [[Math.max(...TG.map(g => g[1])), 'longest queue'], [Math.round(avg(TG.map(g => g[1])) * 10) / 10, 'average queue']] : []),
+      [num(R.events.filter(e => e.a === 'CONNECTED').length), 'connections'], [num(R.events.filter(e => e.a === 'DISCONNECTED').length), 'disconnections'],
+      ...(HAS_TEAMS ? [[num(X.chat.team || 0), 'team chat messages'], [num(X.chat.unit || 0), 'squad chat messages'], [num(X.chat.all || 0), 'all-chat messages'], [X.notices.length, 'admin / server notices']] : [])]) +
+    (TG.length ? `<div class="charts" style="margin-top:8px"><div class="chart" id="chPop"></div></div>` : '') +
+    (X.notices.length ? tbl(['Time', 'Type', 'Player', 'Notice'], X.notices.map(e => `<tr><td>${fmt(e.t)}</td><td>${esc(e.a)}</td><td>${e.k != null ? esc(P[e.k].name) : esc(e.kn || '')}</td><td style="text-align:left;white-space:normal">${esc((e.m || '').replace(/^MESSAGE: player \[[^\]]*\], content \[/, '').replace(/\]$/, ''))}</td></tr>`)) : '');
+  return h;
+}
+function extraTeamsCharts() {
+  const X = computeExtra(), S = computeStats();
+  if ($('chMom')) momentumChart($('chMom'), X.mom);
+  const bands = [[1, 30], [31, 60], [61, 100], [101, 200], [201, 999]];
+  const kdOf = rs => { const k = rs.reduce((n, r) => n + r.kills, 0), d = rs.reduce((n, r) => n + r.deaths, 0); return d ? +(k / d).toFixed(2) : 0; };
+  if ($('chLevel')) barChart($('chLevel'), 'K/D by level', 'players grouped by their in-game level', bands.map(([a, b]) => b > 900 ? `level ${a}+` : `level ${a}–${b}`),
+    ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], vals: bands.map(([a, b]) => kdOf(S.rows.filter(r => r.team === tm && X.level(r.i) >= a && X.level(r.i) <= b && r.alive > 300))) })));
+  if ($('chPlat')) { const pl = ['pc', 'xbox', 'ps'];
+    barChart($('chPlat'), 'Players by platform', 'crossplay mix of each team', pl.map(p => PLAT_NAME[p]), ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], vals: pl.map(p => S.rows.filter(r => r.team === tm && P[r.i].plat === p).length) })));
+    barChart($('chPlatKD'), 'K/D by platform', 'players alive 5+ minutes', pl.map(p => PLAT_NAME[p]), ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], vals: pl.map(p => kdOf(S.rows.filter(r => r.team === tm && P[r.i].plat === p && r.alive > 300))) }))); }
+  if ($('chPop')) lineChart($('chPop'), 'Players and queue', 'players on each team and players waiting to join', [
+    { name: 'US', color: C_TEAM.allies, pts: TG.map(g => [g[0], g[3]]) }, { name: 'NVA', color: C_TEAM.axis, pts: TG.map(g => [g[0], g[4]]) }, { name: 'Queue', color: '#9aa39b', pts: TG.map(g => [g[0], g[1]]) }], num);
+}
+// ---------- Tactics tab additions ----------
+function extraTacticsHTML() {
+  const X = computeExtra(), dot = tm => `<span class="dot" style="background:${C_TEAM[tm]}"></span>`;
+  const tbl = (head, rows) => `<div class="tbl-wrap"><table class="st"><thead><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const G = ROLE_GROUPS.filter(g => g.k !== 'sl' || true), max = Math.max(1, ...Object.values(X.matrix));
+  let h = `<div class="st-cat">Who kills whom <small>role of the killer (rows) against role of the victim (columns) · squad leaders counted with their own role group</small></div>` +
+    tbl(['Killer \\ victim', ...G.map(g => g.label)], G.map(a => `<tr><td>${a.label}</td>` + G.map(b => { const v = X.matrix[a.k + '>' + b.k] || 0;
+      return `<td style="background:rgba(217,180,74,${(0.06 + 0.55 * v / max).toFixed(2)});${v ? '' : 'color:var(--faint)'}">${v}</td>`; }).join('') + '</tr>'));
+  h += `<div class="st-cat">Death traps <small>grid squares where a team died the most for the fewest kills (6+ deaths) · kills counted from where the shooter stood</small></div>` +
+    tbl(['Square', 'Team', 'Deaths there', 'Kills from there', 'Kills per death'], X.traps.map(c => `<tr><td>${c.cell}</td><td>${dot(c.team)}${TEAM_NAME[c.team]}</td><td>${c.deaths}</td><td>${c.kills}</td><td>${c.ratio.toFixed(2)}</td></tr>`));
+  const kinds = ['HQ', 'Garrison / tunnel', 'Outpost', 'Other spawn'];
+  h += `<div class="st-cat">Getting to the fight <small>time from a spawn to the first step inside the active strongpoint, same life (est.)</small></div>` +
+    tbl(['Spawned at', 'US: lives that reached it', 'US median time', 'NVA: lives that reached it', 'NVA median time'], kinds.map(k => {
+      const a = X.travel['allies|' + k] || [], b = X.travel['axis|' + k] || []; if (!a.length && !b.length) return '';
+      return `<tr><td>${k}</td><td>${a.length}</td><td>${a.length ? fmt(median(a)) : '–'}</td><td>${b.length}</td><td>${b.length ? fmt(median(b)) : '–'}</td></tr>`; }));
+  return h;
+}
+// offense / defense / support of each team every 5 minutes (from the game's scoreboard)
+function extraScoreCharts() {
+  const D = liveData(); if (!D.hasSB || !$('chOff')) return;
+  const BIN = 300, xs = []; for (let x = T0 + BIN; x <= T1 + BIN - 1; x += BIN) xs.push(Math.min(x, T1));
+  const rate = (tm, j) => xs.map((x, k) => { const v = p2 => { const q = lastLE(D.sbT[tm], p2); return q < 0 ? 0 : D.sbT[tm][q][1][j]; }; return [x, Math.max(0, v(x) - v(k ? xs[k - 1] : T0))]; });
+  lineChart($('chOff'), 'Offense points every 5 minutes', 'earned while attacking a point: who was pushing', ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], pts: rate(tm, 1) })), num);
+  lineChart($('chDef'), 'Defense points every 5 minutes', 'earned while defending a point', ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], pts: rate(tm, 2) })), num);
+  lineChart($('chSup'), 'Support points every 5 minutes', 'supplies, nodes, revives, supply drops…', ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], pts: rate(tm, 3) })), num);
+}
+
+// =====================================================================
+// Key moments of a player, shown on the timeline when he is selected
+// and listed in his panel. From the logs and the game's scoreboard when possible,
+// otherwise estimated from positions (marked "est.").
+// =====================================================================
+const KM_CAT = {
+  combat: { color: '#c98500', shape: 'tri', label: 'Combat' },
+  destroyed: { color: '#9085e9', shape: 'sq', label: 'Destroyed' },
+  team: { color: '#199e70', shape: 'dot', label: 'Teamwork' },
+  bad: { color: '#ff5a4f', shape: 'x', label: 'Team kill' },
+};
+let KM = null;
+function computeKeyMoments() {
+  if (KM) return KM;
+  const lives = buildLives(), out = P.map(() => []), add = (i, t, cat, text) => { if (i != null && out[i]) out[i].push({ t, cat, text }); };
+  const nm = i => esc(P[i].name);
+  // ---- combat: multi-kills, killstreaks, shutdowns, team kills, longest kill, commander strikes
+  lives.forEach((Ls, i) => Ls.forEach(L => {
+    const K = L.kills.filter(k => k.a === 'KILL'), KW = K.filter(k => !ABILITY_RE.test(k.w || ''));   // commander strikes are listed on their own
+    for (let a = 0; a < KW.length; a++) {   // 3+ kills within 15 s
+      let b = a; while (b + 1 < KW.length && KW[b + 1].t - KW[a].t <= 15) b++;
+      if (b - a >= 2) { add(i, KW[a].t, 'combat', `Multi-kill: ${b - a + 1} kills in ${Math.max(1, Math.round(KW[b].t - KW[a].t))} s · ${esc(KW[a].w || '?')}`); a = b; }
+    }
+    [5, 10, 15, 20].forEach(n => { if (K.length >= n) add(i, K[n - 1].t, 'combat', `Killstreak: ${n} kills in this life`); });
+    L.kills.filter(k => k.a === 'TEAM KILL').forEach(k => add(i, k.t, 'bad', `Team kill: ${nm(k.v)} (${esc(k.w || '?')})`));
+    for (const n of L.notes) add(i, n.t, 'destroyed', `${VEH_LABEL[n.what][0].toUpperCase() + VEH_LABEL[n.what].slice(1)} destroyed (est.)${n.n > 1 ? ` · ${n.n} crew killed` : ''}${n.w ? ' · ' + esc(n.w) : ''}`);
+  }));
+  const EXk = computeExtra();
+  for (const s of EXk.shutList) add(s.k, s.t, 'combat', `Shutdown: ended ${nm(s.v)}'s streak of ${s.streak}`);
+  const S = computeStats();
+  for (const r of S.rows) if (r.longest >= 150) {
+    const k = kills.find(k => k.a === 'KILL' && k.k === r.i && !ABILITY_RE.test(k.w || '') && (() => { const a = sample(r.i, k.t - 0.5), b = sample(k.v, k.t - 0.5); return a && b && Math.abs(Math.hypot(a.x - b.x, a.y - b.y) / 100 - r.longest) < 1; })());
+    if (k) add(r.i, k.t, 'combat', `Longest kill: ${Math.round(r.longest)} m on ${nm(k.v)}`);
+  }
+  for (const st of computeTactics().strikes) add(st.k, st.t0, 'combat', `${esc(st.w)}: ${st.kills} kill${st.kills > 1 ? 's' : ''}${st.tks ? `, ${st.tks} team kill${st.tks > 1 ? 's' : ''}` : ''}${st.cell !== '?' ? ' in ' + st.cell : ''}`);
+  // ---- scoreboard (exact count, time within 15 s): vehicles destroyed and big support gains
+  const prev = {};
+  for (const line of R.stats || []) for (const r of line.s) {
+    const p = prev[r[0]]; prev[r[0]] = r; if (!p) continue;
+    const dv = r[5] - p[5];
+    if (dv > 0 && !out[r[0]].some(m => m.cat === 'destroyed' && Math.abs(m.t - line.t) < 25 && !/Garrison|Outpost|Tunnel/.test(m.text)))
+      add(r[0], line.t - 7, 'destroyed', `${dv} vehicle${dv > 1 ? 's' : ''} destroyed (game scoreboard)`);
+    const ds = r[9] - p[9]; if (ds >= 100) add(r[0], line.t - 7, 'team', `+${ds} support points (supplies, nodes, revives…)`);
+  }
+  // ---- spawn points (est.): who placed them, who destroyed them
+  const sites = [];
+  lives.forEach(Ls => Ls.forEach(L => { if (L.spawn === 'start' || L.spawn === 'HQ' || !L.team) return;
+    const p = L.pts[0]; let c = sites.find(c => c.team === L.team && Math.hypot(c.x - p[1], c.y - p[2]) < 3000);
+    if (!c) sites.push(c = { team: L.team, x: p[1], y: p[2], t0: L.t0, t1: L.t0, n: 0, squads: new Set() });
+    c.n++; c.t1 = Math.max(c.t1, L.t0); c.t0 = Math.min(c.t0, L.t0); c.squads.add(L.squad); }));
+  const near = (i, x, y, ta, tb, dmax) => { const tr = tracks[i]; for (let k = Math.max(0, bisect(tr, ta)); k < tr.length && tr[k][0] <= tb; k++) { const q = tr[k];
+    if (!isNaN(q[1]) && Math.hypot(q[1] - x, q[2] - y) <= dmax) return q[0]; } return null; };
+  for (const c of sites) {
+    if (c.n < 2) continue;
+    const kind = c.squads.size >= 2 ? (c.team === 'axis' ? 'Garrison / tunnel' : 'Garrison') : 'Outpost';
+    // placed: a leader of that team standing there in the 3 minutes before the first spawn
+    let best = null;
+    for (let i = 0; i < N; i++) { const u = unitAt(i, c.t0 - 5); if (!u || u[1] !== c.team || !LEADER_ROLES.has(u[3])) continue;
+      const when = near(i, c.x, c.y, c.t0 - 180, c.t0, 1500); if (when != null && (!best || when > best.t)) best = { i, t: when }; }
+    if (best) add(best.i, best.t, 'team', `${kind} placed (est.) in ${cellOf(c.x, c.y)} · ${c.n} spawns`);
+    // destroyed: not used again, and an enemy came within 15 m after its last spawn
+    if (c.t1 > T1 - 120) continue;
+    let who = null;
+    for (let i = 0; i < N; i++) { const u = unitAt(i, c.t1 + 5); if (!u || !u[1] || u[1] === c.team) continue;
+      const when = near(i, c.x, c.y, c.t1, c.t1 + 600, 1500); if (when != null && (!who || when < who.t)) who = { i, t: when }; }
+    if (who) add(who.i, who.t, 'destroyed', `Enemy ${kind.toLowerCase()} destroyed (est.) in ${cellOf(c.x, c.y)} · never used again`);
+  }
+  // ---- points captured while he was on the point
+  const pts = SECTORS.map((s, si) => active[si] == null ? null : { si, ...s.strongpoints[active[si]] });
+  for (let k = 1; k < SCORES.length; k++) {
+    const t2 = SCORES[k].t, before = ownersAt(t2 - 1), after = ownersAt(t2 + 1); if (!before || !after) continue;
+    SECTORS.forEach((s, si) => { if (before[si] === after[si] || after[si] === 'N' || !pts[si]) return;
+      const team = after[si] === 'U' ? 'allies' : 'axis', p = pts[si];
+      for (let i = 0; i < N; i++) { const u = unitAt(i, t2); if (!u || u[1] !== team) continue;
+        if (near(i, p.x, p.y, t2 - 45, t2 + 1, p.r) != null) add(i, t2, 'team', `Captured ${esc(p.name)} (was on the point)`); } });
+  }
+  out.forEach(a => a.sort((x, y) => x.t - y.t));
+  KM = out; return KM;
+}
+// markers on the timeline (top strip), with a hover tooltip and click to jump
+let kmHits = [];
+function drawKeyMarks(c, W, H) {
+  kmHits = [];
+  if (selPlayer == null) return;
+  const ms = computeKeyMoments()[selPlayer], r = 4.2 * DPR, y = 6 * DPR;
+  for (const m of ms) {
+    const x = (m.t - T0) / (T1 - T0) * W, k = KM_CAT[m.cat]; if (x < -r || x > W + r) continue;
+    c.fillStyle = k.color; c.strokeStyle = '#0f1210'; c.lineWidth = 1.2 * DPR; c.beginPath();
+    if (k.shape === 'tri') { c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath(); c.fill(); c.stroke(); }
+    else if (k.shape === 'sq') { c.rect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7); c.fill(); c.stroke(); }
+    else if (k.shape === 'dot') { c.arc(x, y, r * 0.9, 0, 7); c.fill(); c.stroke(); }
+    else { c.strokeStyle = k.color; c.lineWidth = 2 * DPR; c.moveTo(x - r * 0.8, y - r * 0.8); c.lineTo(x + r * 0.8, y + r * 0.8); c.moveTo(x + r * 0.8, y - r * 0.8); c.lineTo(x - r * 0.8, y + r * 0.8); c.stroke(); }
+    kmHits.push({ x: x / DPR, m });
+  }
+}
+{ const tl = document.querySelector('.timeline'), tip = $('tip');
+  const hit = ev => { const r = tl.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; if (y > 16) return null;
+    let best = null, bd = 7; for (const h of kmHits) { const d = Math.abs(h.x - x); if (d < bd) { bd = d; best = h; } } return best; };
+  tl.addEventListener('mousemove', ev => { const h = hit(ev); const box = document.getElementById('kmTip');
+    if (!h) { box.style.display = 'none'; tl.style.cursor = ''; return; }
+    tl.style.cursor = 'pointer'; box.innerHTML = `<span style="color:${KM_CAT[h.m.cat].color}">●</span> <b>${fmt(h.m.t)}</b> · ${h.m.text}<br><span style="color:var(--faint)">click to go there</span>`;
+    box.style.display = 'block'; box.style.left = Math.min(innerWidth - 330, ev.clientX + 10) + 'px'; box.style.top = (ev.clientY - 52) + 'px'; });
+  tl.addEventListener('mouseleave', () => { document.getElementById('kmTip').style.display = 'none'; });
+  tl.addEventListener('click', ev => { const h = hit(ev); if (h) { ev.preventDefault(); setPlaying(false); setTime(h.m.t - 5); } }, true);
+}
+// list in the player panel
+function keyMomentsHTML(i) {
+  const ms = computeKeyMoments()[i]; if (!ms.length) return '';
+  const counts = {}; ms.forEach(m => counts[m.cat] = (counts[m.cat] || 0) + 1);
+  const shape = c => ({ tri: '▲', sq: '■', dot: '●', x: '✕' })[KM_CAT[c].shape];
+  return `<h2>Key moments <span style="text-transform:none;letter-spacing:0;font-weight:400">— also on the timeline · click to go there</span></h2>
+    <div class="legend-mini">${Object.keys(KM_CAT).filter(c => counts[c]).map(c => `<span style="color:${KM_CAT[c].color}">${shape(c)}</span> ${KM_CAT[c].label} ${counts[c]}`).join(' &nbsp; ')}</div>
+    <div class="kmlist">${ms.map(m => `<div data-t="${m.t}"><span class="t">${fmt(m.t)}</span><span style="color:${KM_CAT[m.cat].color}">${shape(m.cat)}</span><span>${m.text}</span></div>`).join('')}</div>`;
 }
 
 // ---------- getting to the stats ----------
@@ -1881,13 +2710,13 @@ $('dundo').onclick = () => { if (RD.length) { RD.pop(); rsave(); draw(); } };
 $('dclear').onclick = () => { if (RD.length && confirm('Delete all drawings of this match?')) { RD = []; rsave(); draw(); } };
 $('textIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') commitRText(); if (e.key === 'Escape') { $('textIn').value = ''; commitRText(); } });
 $('textIn').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('textIn')) commitRText(); }, 150));
-renderRoles();
+renderRoles(); roleLegend(); renderSquads();
 document.querySelectorAll('input[name=rmode]').forEach(el => el.onchange = () => { roleFilter.mode = el.value; draw(); });
 $('rAll').onclick = e => { e.preventDefault(); ROLE_GROUPS.forEach(g => roleFilter.on.add(g.k)); renderRoles(); draw(); };
 img.onload = () => {
   IW = img.naturalWidth; IH = img.naturalHeight;
-  BOUNDS = computeBounds(); resize(); fit(); setTime(T0); renderTeams(); renderStrongpoints(); requestAnimationFrame(loop);
-  setTimeout(renderStats, 50);
+  BOUNDS = computeBounds(); resize(); fit(); setTime(startTime()); renderTeams(); renderStrongpoints(); requestAnimationFrame(loop);
+  setTimeout(() => { renderStats(); renderLive(); }, 50);
 };
 img.src = MAPD.image;
 window.addEventListener('resize', () => { resize(); });

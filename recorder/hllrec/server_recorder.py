@@ -26,9 +26,21 @@ BACKOFF_STEPS = [1, 2, 5, 10]  # seconds between position reads (1 s normally: c
 ERROR_PAUSE = 30            # seconds to wait after 3 errors in a row
 IDLE_CLOSE = 30 * 60        # close a match after 30 min without any position change
 
-# Log actions we keep. Chat and admin messages are not stored.
+# Log actions we keep. Chat is counted (who, which channel) but its text is never stored.
 KEEP_ACTIONS = {"KILL", "TEAM KILL", "CONNECTED", "DISCONNECTED", "TEAMSWITCH",
                 "MATCH START", "MATCH ENDED"}
+KEEP_PREFIXES = ("CHAT", "VOTE", "ADMIN", "TK AUTO", "MESSAGE")
+
+
+def kept(action: str) -> bool:
+    return action in KEEP_ACTIONS or action.startswith(KEEP_PREFIXES)
+
+PLATFORMS = {"steam": "pc", "egs": "pc", "epic": "pc", "xbox": "xbox", "ps5": "ps", "ps4": "ps", "playstation": "ps"}
+
+
+def platform_of(p: dict) -> str:
+    raw = (p.get("platform") or "").split("::")[-1].lower()
+    return next((v for k, v in PLATFORMS.items() if k in raw), raw or "")
 
 
 # Scoreboard fields kept from CRCON's team view, in this order (see match_writer.add_stats)
@@ -64,7 +76,28 @@ def extract_players(view: dict) -> list:
                     "stats": tuple(int(p.get(k) or 0) for k in STAT_KEYS),
                     "loadout": p.get("loadout") or "",
                     "level": int(p.get("level") or 0),
+                    # who the player is (saved once per match in players.json)
+                    "plat": platform_of(p),
+                    "hours": round(((p.get("profile") or {}).get("total_playtime_seconds") or 0) / 3600, 1),
+                    "sessions": int((p.get("profile") or {}).get("sessions_count") or 0),
                 })
+    return out
+
+
+SQUAD_KEYS = ("combat", "offense", "defense", "support", "kills", "deaths")
+
+
+def extract_teams(view: dict) -> dict:
+    """Per team: is there a commander, and each squad's type, leader and scores."""
+    out = {}
+    for team in ("allies", "axis"):
+        side = (view or {}).get(team) or {}
+        squads = {}
+        for name, sq in (side.get("squads") or {}).items():
+            squads[name] = [sq.get("type") or "", 1 if sq.get("has_leader") else 0,
+                            len(sq.get("players") or []), *(int(sq.get(k) or 0) for k in SQUAD_KEYS)]
+        cmd = side.get("commander") or {}
+        out[team] = {"cmd": cmd.get("player_id") or None, "n": int(side.get("count") or 0), "sq": squads}
     return out
 
 
@@ -95,6 +128,7 @@ class ServerRecorder(threading.Thread):
         self.next_state = 0.0
         self.block_first_map = False  # started between matches: wait for MATCH START
         self.last_stats = 0.0
+        self.server_state = None    # [queue, vip queue, allies, axis] from the last game state
 
     # ---- helpers ---------------------------------------------------------
     def _sleep(self, seconds: float) -> bool:
@@ -175,6 +209,8 @@ class ServerRecorder(threading.Thread):
                                      "using the clock", now - self.pending_start, played)
                     self.pending_start = None
                 self._open_match(cur, now - played, "joined mid-match")
+        self.server_state = [int(state.get("queue_count") or 0), int(state.get("vip_queue_count") or 0),
+                             int(state.get("num_allied_players") or 0), int(state.get("num_axis_players") or 0)]
         if self.match:
             self.match.set_score(int(state.get("allied_score") or 0), int(state.get("axis_score") or 0), now)
 
@@ -193,6 +229,7 @@ class ServerRecorder(threading.Thread):
                 self.last_change = now
             if now - self.last_stats >= STATS_EVERY:
                 self.match.add_stats(now, players)
+                self.match.add_teams(now, extract_teams(view), self.server_state)
                 self.last_stats = now
 
     # ---- logs ------------------------------------------------------------------
@@ -223,6 +260,14 @@ class ServerRecorder(threading.Thread):
                 ev[dst] = line[src]
         if action.startswith("MATCH"):
             ev["m"] = line.get("message")
+        elif action.startswith("CHAT"):
+            # only who spoke and on which channel: the text is never kept
+            ev["a"] = "CHAT"
+            ev["ch"] = "team" if "[Team]" in action else "unit" if "[Unit]" in action else "all"
+            ev.pop("p2", None); ev.pop("n2", None)
+        elif action.startswith(("VOTE", "ADMIN", "TK AUTO", "MESSAGE")):
+            # server and admin notices (votes, kicks, automatic warnings)
+            ev["m"] = (line.get("message") or line.get("line_without_time") or "")[:240]
         return ev
 
     def prime_logs(self) -> None:
@@ -237,7 +282,7 @@ class ServerRecorder(threading.Thread):
         if last_start and (not last_end or last_start > last_end):
             self.pending_start = last_start
             self.pending_events = [self._to_event(l) for l in lines
-                                   if (l.get("action") in KEEP_ACTIONS
+                                   if (kept(l.get("action") or "")
                                        and (l.get("timestamp_ms") or 0) / 1000 >= last_start - 5)]
             self.log.info("Current match started %.0f s ago (from logs)", time.time() - last_start)
         elif last_end:
@@ -247,7 +292,7 @@ class ServerRecorder(threading.Thread):
     def read_logs(self) -> None:
         for line in self._new_log_lines():
             action = line.get("action") or ""
-            if action not in KEEP_ACTIONS:
+            if not kept(action):
                 continue
             ev = self._to_event(line)
             if action == "MATCH START":

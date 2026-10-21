@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HLL Hall of fame</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%226%22 fill=%22%23d9b44a%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0f1210; --panel: #171b18; --panel-2: #1e2420; --line: #2c342e;
+    --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c;
+    --us: #4c9aff; --nva: #ff5a4f; --accent: #d9b44a; --tk: #ffb020;
+    --c-us: #3d8ae6; --c-nva: #e5483e; --c-kill: #c98500; --c-death: #9085e9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: inherit; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .nav { display: flex; gap: 4px; }
+  .nav a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 650; font-size: 15px; color: var(--muted); letter-spacing: .02em; }
+  .nav a:hover { color: var(--text); background: var(--panel-2); }
+  .nav a.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+  main { max-width: 1400px; margin: 0 auto; padding: 18px 20px 40px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .toolbar select, .toolbar input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
+  .toolbar .note { color: var(--faint); font-size: 12px; margin-left: auto; }
+  .tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+  .tab { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
+  .tab.on { background: var(--panel-2); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  .st-cat { margin: 20px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 650; display: flex; align-items: baseline; gap: 10px; }
+  .st-cat small { text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 400; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  .tile .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tile .l { color: var(--muted); font-size: 12px; }
+  .tile .rk { color: var(--faint); font-size: 11px; font-weight: 400; margin-left: 4px; }
+  .boards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
+  .board { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  .board h4 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; gap: 6px; }
+  .board h4 span { color: var(--faint); font-weight: 400; font-size: 11px; }
+  .board ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+  .board li { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; font-size: 12.5px; padding: 1px 3px; border-radius: 4px; cursor: pointer; }
+  .board li:hover { background: var(--panel-2); }
+  .board li .rk { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .board li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board li .nm small { color: var(--faint); }
+  .board li .val { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .board li:first-child .nm { font-weight: 650; }
+  .board .empty { color: var(--faint); font-size: 12px; }
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table.st { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  table.st th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; text-align: right; padding: 6px 8px; cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  table.st th:first-child, table.st td:first-child { text-align: left; }
+  table.st th.sorted { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+  table.st td { padding: 4px 8px; text-align: right; border-bottom: 1px solid #222a24; white-space: nowrap; }
+  table.st tbody tr:hover td { background: #1b211c; cursor: pointer; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 12.5px; text-decoration: none; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: #46524a; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+  .pc-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; }
+  .pc-name { font-size: 22px; font-weight: 750; }
+  .pc-sub { color: var(--muted); }
+  .chart { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; position: relative; }
+  .chart h4 { margin: 0 0 2px; font-size: 13px; }
+  .chart .sub2 { color: var(--faint); font-size: 11.5px; margin-bottom: 6px; }
+  .chart .lg { display: flex; gap: 12px; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .chart .lg i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  .chart svg { display: block; width: 100%; height: auto; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+  .win { color: #9fe2a6; } .loss { color: #ff9b94; }
+  .empty-page { color: var(--muted); padding: 30px; text-align: center; background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; margin-top: 16px; }
+  footer { color: var(--faint); font-size: 12px; text-align: center; padding: 10px 20px 24px; }
+</style>
+</head>
+<body>
+<header><nav class="nav"><a href="/">HLL Match Replays</a><a class="on" href="/hof">HLL Hall of fame</a><a href="/maps">HLL Maps</a></nav></header>
+<main>
+  <div class="toolbar">
+    <div class="tabs" id="tabs"><button class="tab on" data-v="leaders">Leaderboards</button><button class="tab" data-v="records">Records</button><button class="tab" data-v="players">All players</button><button class="tab" data-v="maps">Maps</button><button class="tab" data-v="player" hidden>Player</button></div>
+    <label style="color:var(--muted);font-size:13px">Server <select id="srv"><option value="">all servers</option></select></label>
+    <label style="color:var(--muted);font-size:13px" title="Ratios (K/D, win rate…) only count players with at least this many matches">Ratios from <select id="minm"><option>1</option><option selected>3</option><option>5</option><option>10</option></select> matches</label>
+    <span class="note" id="note"></span>
+  </div>
+  <div id="view"><div class="empty-page">Loading…</div></div>
+</main>
+<footer>Every finished recording counts. Combat, offense, defense and support come from the game's scoreboard (recorded from October 15). Times are time alive on the map.</footer>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Math.round(n || 0).toLocaleString();
+const hrs = s => s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
+const C = { allies: getComputedStyle(document.documentElement).getPropertyValue('--c-us').trim(), axis: getComputedStyle(document.documentElement).getPropertyValue('--c-nva').trim() };
+const ROLE = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier', specialist: 'Specialist',
+  heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman', helicopterpilot: 'Helicopter pilot',
+  helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
+const PLAT = { pc: 'PC', xbox: 'Xbox', ps: 'PlayStation' };
+const replayUrl = m => `/replay/${encodeURIComponent(m.server)}/${encodeURIComponent(m.match)}`;
+const day = s => s ? new Date(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
+let H = null, view = 'leaders', current = null;
+const st = new URLSearchParams(location.hash.slice(1));
+async function load() {
+  const srv = $('srv').value;
+  $('view').innerHTML = '<div class="empty-page">Loading…</div>';
+  try { const r = await fetch('/api/hof' + (srv ? '?server=' + encodeURIComponent(srv) : '')); if (!r.ok) throw new Error(r.status); H = await r.json(); }
+  catch (e) { $('view').innerHTML = `<div class="empty-page">Could not load the Hall of fame (${esc(e.message)}). Is the website running?</div>`; return; }
+  $('srv').innerHTML = '<option value="">all servers</option>' + H.servers.map(s => `<option value="${esc(s)}">${esc(H.server_names[s] || s)}</option>`).join(''); $('srv').value = srv;
+  for (const a of H.players) { a.kd = a.deaths ? a.kills / a.deaths : a.kills; a.kph = a.alive > 600 ? a.kills / (a.alive / 3600) : 0; a.wr = (a.wins + a.losses) ? a.wins / (a.wins + a.losses) : 0;
+    const r = a.roles; a.sl = (r.squadleader || 0) + (r.spotter || 0); a.tank = (r.tankcommander || 0) + (r.crewman || 0); a.heli = (r.helicopterpilot || 0) + (r.helicopterlogisticsofficer || 0); a.medic = r.medic || 0; }
+  $('note').textContent = H.matches ? `${H.matches} matches · ${H.players.length} players · ${day(H.first)} → ${day(H.last)}` : '';
+  render();
+}
+function setView(v) { view = v; document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('tabs').querySelector('[data-v=player]').hidden = v !== 'player'; render(); }
+const minM = () => +$('minm').value;
+function board(title, list, val, f, opts = {}) {
+  const rows = list.filter(a => (opts.filter ? opts.filter(a) : true) && val(a) > 0).sort((a, b) => val(b) - val(a)).slice(0, opts.n || 10);
+  return `<div class="board"><h4>${title}${opts.hint ? `<span>${opts.hint}</span>` : ''}</h4>` + (rows.length ? '<ol>' + rows.map((a, k) =>
+    `<li data-k="${a.key}"><span class="rk">${k + 1}</span><span class="nm">${esc(a.name)} <small>${a.matches} match${a.matches > 1 ? 'es' : ''}</small></span><span class="val">${f(val(a), a)}</span></li>`).join('') + '</ol>' : '<div class="empty">Not enough data yet</div>') + '</div>';
+}
+function tiles(list) { return '<div class="tiles">' + list.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('') + '</div>'; }
+function render() {
+  if (!H) return;
+  if (!H.matches) { $('view').innerHTML = '<div class="empty-page">No finished match recorded yet. Matches appear here once they end.</div>'; return; }
+  const A = H.players, m = minM(), many = a => a.matches >= m, sum = f => A.reduce((n, a) => n + f(a), 0);
+  let h = '';
+  if (view === 'leaders') {
+    h += tiles([[num(H.matches), 'matches recorded'], [num(A.length), 'players'], [num(sum(a => a.kills)), 'kills'], [hrs(sum(a => a.alive)), 'played (time alive)'],
+      [num(sum(a => a.tks)), 'team kills'], [num(A.filter(a => a.matches >= 5).length), 'regulars (5+ matches)']]);
+    h += `<div class="st-cat">Combat</div><div class="boards">` +
+      board('Most kills', A, a => a.kills, num) + board('Best K/D', A, a => a.kd, v => v.toFixed(2), { filter: a => many(a) && a.kills >= 20, hint: `${m}+ matches, 20+ kills` }) +
+      board('Kills per hour alive', A, a => a.kph, v => v.toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches, 1 h+ alive` }) +
+      board('Longest kill', A, a => a.longest, v => v + ' m') + board('Best killstreak', A, a => a.streak, num, { hint: 'kills in one life' }) +
+      board('Most kills in one match', A, a => a.best, num) + board('Most deaths', A, a => a.deaths, num) + board('Most team kills', A, a => a.tks, num) + '</div>';
+    h += `<div class="st-cat">Scoreboard <small>sum of the game's scores, matches recorded from October 15</small></div><div class="boards">` +
+      board('Combat', A, a => a.sb.combat, num) + board('Offense', A, a => a.sb.offense, num) + board('Defense', A, a => a.sb.defense, num) + board('Support', A, a => a.sb.support, num) +
+      board('Vehicles destroyed', A, a => a.sb.vdestroyed, num) + board('Kills in vehicles', A, a => a.sb.vkills, num) + '</div>';
+    h += `<div class="st-cat">Roles &amp; presence</div><div class="boards">` +
+      board('Most matches played', A, a => a.matches, num) + board('Most wins', A, a => a.wins, num) + board('Win rate', A, a => a.wr, v => Math.round(100 * v) + '%', { filter: many, hint: `${m}+ matches` }) +
+      board('Time played', A, a => a.alive, hrs, { hint: 'time alive' }) + board('Time as commander', A, a => a.cmd, hrs) + board('Time as squad leader', A, a => a.sl, hrs, { hint: 'SL and spotter' }) +
+      board('Time in tanks', A, a => a.tank, hrs) + board('Time as medic', A, a => a.medic, hrs) + board('Time in helicopters', A, a => a.heli, hrs, { hint: 'pilot and crew chief' }) + '</div>';
+  }
+  if (view === 'records') {
+    const R = H.records, rec = (title, what, f, hint) => `<div class="board"><h4>${title}${hint ? `<span>${hint}</span>` : ''}</h4>` + ((R[what] || []).length ? '<ol>' + R[what].map((r, k) =>
+      `<li data-k="${r.key}" data-href="${replayUrl(r)}" title="Click: player · the date opens the replay"><span class="rk">${k + 1}</span><span class="nm"><span class="dot" style="background:${C[r.team] || '#888'}"></span>${esc(r.name)} <small><a href="${replayUrl(r)}" onclick="event.stopPropagation()">${esc(r.map)} · ${day(r.start)}</a></small></span><span class="val">${f(r.v)}</span></li>`).join('') + '</ol>' : '<div class="empty">Not enough data yet</div>') + '</div>';
+    h += `<div class="st-cat">Single-match records <small>the best performances in one match · click the map to open the replay</small></div><div class="boards">` +
+      rec('Most kills in a match', 'kills', num) + rec('Longest kill', 'longest', v => v + ' m') + rec('Best killstreak', 'streak', num, 'kills in one life') +
+      rec('Best K/D in a match', 'kd', v => v.toFixed(2), '10+ kills') + rec('Highest combat score', 'combat', num) + rec('Highest offense score', 'offense', num) +
+      rec('Highest defense score', 'defense', num) + rec('Highest support score', 'support', num) + '</div>';
+  }
+  if (view === 'players') h += `<div class="toolbar" style="margin-top:14px"><input id="q" placeholder="Search a player…" style="min-width:240px" value="${esc(st.get('q') || '')}"><span class="note">click a column to sort, a row to open the player</span></div><div class="tbl-wrap"><table class="st" id="tbl"></table></div>`;
+  if (view === 'maps') h += `<div class="st-cat">Maps <small>wins count finished matches only</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Map</th><th>Matches</th><th>US wins</th><th>NVA wins</th><th>US win rate</th><th>Average length</th><th>Kills per match</th></tr></thead><tbody>` +
+    H.maps.map(mp => { const d = mp.allies + mp.axis; return `<tr><td>${esc(mp.map)}</td><td>${mp.matches}</td><td>${mp.allies}</td><td>${mp.axis}</td><td>${d ? Math.round(100 * mp.allies / d) + '%' : '–'}</td><td>${hrs(mp.duration / mp.matches)}</td><td>${num(mp.kills / mp.matches)}</td></tr>`; }).join('') + '</tbody></table></div>';
+  if (view === 'player') h += playerHTML();
+  $('view').innerHTML = h;
+  $('view').querySelectorAll('li[data-k]').forEach(li => li.onclick = () => openPlayer(li.dataset.k));
+  if (view === 'players') playersTable();
+  if (view === 'player') playerCharts();
+}
+function playersTable() {
+  const cols = [['Player', a => a.name, null], ['Matches', a => a.matches], ['Wins', a => a.wins], ['Win rate', a => a.wr, v => Math.round(100 * v) + '%'], ['Kills', a => a.kills], ['Deaths', a => a.deaths],
+    ['K/D', a => a.kd, v => v.toFixed(2)], ['Kills / hour', a => a.kph, v => v.toFixed(1)], ['TK', a => a.tks], ['Longest', a => a.longest, v => v + ' m'], ['Streak', a => a.streak],
+    ['Combat', a => a.sb.combat], ['Support', a => a.sb.support], ['Time alive', a => a.alive, hrs], ['Commander', a => a.cmd, hrs], ['Level', a => a.level || 0], ['Platform', a => PLAT[a.plat] || '', null]];
+  let sortK = 4, dir = -1;
+  const draw = () => {
+    const q = ($('q').value || '').toLowerCase(), list = H.players.filter(a => !q || a.name.toLowerCase().includes(q) || (a.clan || '').toLowerCase().includes(q));
+    list.sort((a, b) => { const x = cols[sortK][1](a), y = cols[sortK][1](b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
+    $('tbl').innerHTML = '<thead><tr>' + cols.map((c, k) => `<th data-k="${k}" class="${k === sortK ? 'sorted' : ''}">${c[0]}</th>`).join('') + '</tr></thead><tbody>' +
+      list.slice(0, 500).map(a => `<tr data-k="${a.key}">` + cols.map(c => { const v = c[1](a), f = c[2] === undefined ? num : c[2]; return `<td>${f ? f(v) : esc(v)}</td>`; }).join('') + '</tr>').join('') + '</tbody>';
+    $('tbl').querySelectorAll('th').forEach(th => th.onclick = () => { const k = +th.dataset.k; dir = k === sortK ? -dir : (cols[k][2] === null ? 1 : -1); sortK = k; draw(); });
+    $('tbl').querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => openPlayer(tr.dataset.k));
+  };
+  $('q').oninput = draw; draw();
+}
+function openPlayer(k) { current = k; history.replaceState(null, '', '#p=' + k + ($('srv').value ? '&s=' + encodeURIComponent($('srv').value) : '')); setView('player'); window.scrollTo({ top: 0 }); }
+function playerHTML() {
+  const a = H.players.find(x => x.key === current);
+  if (!a) return '<div class="empty-page">This player has no finished match on this server.</div>';
+  const A = H.players, rank = f => { const v = f(a); return v > 0 ? `<span class="rk">#${1 + A.filter(x => f(x) > v).length}/${A.length}</span>` : ''; };
+  const roles = Object.entries(a.roles).sort((x, y) => y[1] - x[1]);
+  let h = `<div class="pc-head"><span class="pc-name">${esc((a.clan ? a.clan + ' ' : '') + a.name)}</span><span class="pc-sub">${a.matches} match${a.matches > 1 ? 'es' : ''}${a.level ? ' · level ' + a.level : ''}${a.plat ? ' · ' + PLAT[a.plat] : ''}${a.hours != null ? ` · ${Math.round(a.hours)} h on the server` : ''} · last seen ${day(a.last)}</span></div>`;
+  h += `<div class="st-cat">Career <small>#rank among the ${A.length} players${$('srv').value ? ' of this server' : ''}</small></div>` + '<div class="tiles">' + [
+    [num(a.kills) + rank(x => x.kills), 'kills'], [num(a.deaths), 'deaths'], [a.kd.toFixed(2), 'K/D'], [a.kph.toFixed(1), 'kills per hour alive'], [a.tks, 'team kills'],
+    [a.longest + ' m' + rank(x => x.longest), 'longest kill'], [a.streak + rank(x => x.streak), 'best killstreak'], [a.best, 'most kills in a match'],
+    [`${a.wins}–${a.losses}`, 'wins – losses'], [hrs(a.alive) + rank(x => x.alive), 'time alive'], [hrs(a.cmd), 'as commander'], [num(a.lives), 'lives'],
+    ...(a.sb_matches ? [[num(a.sb.combat) + rank(x => x.sb.combat), 'combat'], [num(a.sb.offense), 'offense'], [num(a.sb.defense), 'defense'], [num(a.sb.support) + rank(x => x.sb.support), 'support'], [num(a.sb.vdestroyed), 'vehicles destroyed']] : []),
+  ].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('') + '</div>';
+  h += `<div class="st-cat">Over his matches</div><div class="cols"><div class="chart" id="chP"></div>` +
+    `<div class="board"><h4>Weapons<span>kills</span></h4><ol>${Object.entries(a.weapons).map(([w, n], k) => `<li><span class="rk">${k + 1}</span><span class="nm">${esc(w)}</span><span class="val">${n}</span></li>`).join('') || '<div class="empty">No kills</div>'}</ol></div>` +
+    `<div class="board"><h4>Roles<span>time alive</span></h4><ol>${roles.map(([r, s], k) => `<li><span class="rk">${k + 1}</span><span class="nm">${esc(ROLE[r] || r)}</span><span class="val">${hrs(s)}</span></li>`).join('')}</ol></div></div>`;
+  h += `<div class="st-cat">Matches <small>click a row to open the replay</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Date</th><th>Map</th><th>Server</th><th>Team</th><th>Result</th><th>Kills</th><th>Deaths</th><th>Combat</th><th>Support</th><th>Time alive</th><th></th></tr></thead><tbody>` +
+    a.history.map(m => `<tr onclick="location.href='${replayUrl(m)}'"><td>${day(m.start)}</td><td>${esc(m.map)}${m.mode && m.mode !== 'warfare' ? ` <span style="color:var(--faint)">${esc(m.mode)}</span>` : ''}</td><td>${esc(H.server_names[m.server] || m.server)}</td>
+      <td><span class="dot" style="background:${C[m.team] || '#888'}"></span>${m.team === 'allies' ? 'US' : m.team === 'axis' ? 'NVA' : ''}</td><td class="${m.won === true ? 'win' : m.won === false ? 'loss' : ''}">${m.won === true ? 'won' : m.won === false ? 'lost' : '–'}</td>
+      <td>${m.kills}</td><td>${m.deaths}</td><td>${m.combat ?? '–'}</td><td>${m.support ?? '–'}</td><td>${hrs(m.alive)}</td><td><a class="btn" href="${replayUrl(m)}" onclick="event.stopPropagation()">▶ Watch</a></td></tr>`).join('') + '</tbody></table></div>';
+  return h;
+}
+// kills and deaths in each match, oldest to newest (bars side by side)
+function playerCharts() {
+  const a = H.players.find(x => x.key === current), el = $('chP'); if (!a || !el) return;
+  const hs = a.history.slice(0, 30).reverse(), W = 560, Ht = 200, L = 34, B = 24, Tp = 8, iw = W - L - 8, ih = Ht - Tp - B, n = hs.length;
+  const mx = Math.max(1, ...hs.map(m => Math.max(m.kills, m.deaths))), p10 = Math.pow(10, Math.floor(Math.log10(mx))), top = [1, 2, 2.5, 5, 10].map(k => k * p10).find(v => v >= mx);
+  const bw = iw / Math.max(n, 1), Y = v => v / top * ih;
+  let g = '';
+  for (const v of [0, top / 2, top]) g += `<line x1="${L}" x2="${L + iw}" y1="${Tp + ih - Y(v)}" y2="${Tp + ih - Y(v)}" stroke="#2c342e"/><text x="${L - 5}" y="${Tp + ih - Y(v) + 4}" text-anchor="end" fill="#6b746c" font-size="11">${num(v)}</text>`;
+  hs.forEach((m, k) => { const x = L + k * bw, w = Math.max(2, bw / 2 - 2);
+    for (const [v, col, dx, lab] of [[m.kills, 'var(--c-kill)', 1, 'kills'], [m.deaths, 'var(--c-death)', bw / 2, 'deaths']]) if (v) { const hh = Y(v), r = Math.min(3, w / 2, hh);
+      g += `<path d="M${x + dx},${Tp + ih}v${-(hh - r)}a${r},${r} 0 0 1 ${r},${-r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${hh - r}z" fill="${col}"><title>${esc(m.map)} · ${day(m.start)} · ${v} ${lab}</title></path>`; } });
+  if (n) g += `<text x="${L}" y="${Ht - 6}" fill="#6b746c" font-size="11">${day(hs[0].start)}</text><text x="${L + iw}" y="${Ht - 6}" text-anchor="end" fill="#6b746c" font-size="11">${day(hs[n - 1].start)}</text>`;
+  el.innerHTML = `<h4>Kills and deaths per match</h4><div class="sub2">last ${n} matches, oldest on the left · hover a bar</div><div class="lg"><span><i style="background:var(--c-kill)"></i>Kills</span><span><i style="background:var(--c-death)"></i>Deaths</span></div><svg viewBox="0 0 ${W} ${Ht}">${g}</svg>`;
+}
+document.querySelectorAll('#tabs .tab').forEach(b => b.onclick = () => setView(b.dataset.v));
+$('srv').onchange = () => { load(); };
+$('minm').onchange = render;
+if (st.get('s')) { $('srv').insertAdjacentHTML('beforeend', `<option value="${esc(st.get('s'))}">${esc(st.get('s'))}</option>`); $('srv').value = st.get('s'); }
+if (st.get('p')) { current = st.get('p'); view = 'player'; $('tabs').querySelector('[data-v=player]').hidden = false; document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.v === 'player')); }
+load();
+</script>
+</body>
+</html>

@@ -8,6 +8,9 @@ While a match is being recorded, its folder contains:
   stats.jsonl     in-game scoreboard snapshots: {"t": .., "s": [[idx, kills, deaths, tks, vehicle kills,
                   vehicles destroyed, combat, offense, defense, support, level, "loadout"], ...]}
                   (only players whose numbers changed since the last snapshot)
+  teams.jsonl     every 15 s, only what changed: {"t": .., "c": {"allies": idx|null, "axis": idx|null},
+                  "sq": {"allies": {squad: [type, has_leader, members, combat, offense, defense, support,
+                  kills, deaths]}, "axis": {...}}, "g": [queue, vip queue, allied players, axis players]}
 
 When the match ends, frames.jsonl and events.jsonl are compressed (.xz)
 and meta.json gets status "complete" (or "interrupted" after a crash).
@@ -81,6 +84,8 @@ class MatchWriter:
         self.events_f = (self.dir / "events.jsonl").open("a", encoding="utf-8")
         self.stats_f = (self.dir / "stats.jsonl").open("a", encoding="utf-8")
         self.last_stats = {}         # index -> last scoreboard row written
+        self.teams_f = (self.dir / "teams.jsonl").open("a", encoding="utf-8")
+        self.last_teams = {"c": None, "sq": {"allies": {}, "axis": {}}, "g": None}
         self._players_dirty = False
         self._last_meta_write = 0.0
         self.save_meta()
@@ -98,6 +103,18 @@ class MatchWriter:
             self._players_dirty = True
         return i
 
+    def note_profile(self, i: int, p: dict) -> None:
+        """Platform, level and time played on the server, kept once per player
+        (the level is updated when it changes)."""
+        pl = self.players[i]
+        for k in ("plat", "hours", "sessions", "level"):
+            v = p.get(k)
+            if v in (None, "", 0):
+                continue
+            if k not in pl or (k == "level" and pl[k] != v):
+                pl[k] = v
+                self._players_dirty = True
+
     # ---- writing -------------------------------------------------------
     def add_frame(self, now: float, players: list) -> bool:
         """players: list of dicts with id, name, clan, team, squad, role, pos (x, y, z in cm).
@@ -107,6 +124,7 @@ class MatchWriter:
         present = set()
         for p in players:
             i = self._idx(p["id"], p["name"], p.get("clan", ""))
+            self.note_profile(i, p)
             present.add(i)
             x, y, z = p["pos"]
             pos = None if (x, y, z) == (0, 0, 0) else (round(x / 10), round(y / 10), round(z / 10))
@@ -147,6 +165,33 @@ class MatchWriter:
             line = {"t": round(now - self.start_ts, 1), "s": rows}
             self.stats_f.write(json.dumps(line, separators=(",", ":"), ensure_ascii=False) + "\n")
 
+    def add_teams(self, now: float, teams: dict, server_state) -> None:
+        """Commander (player index), squads (type, leader, scores) and the server queue; only changes."""
+        line = {}
+        cmd = {tm: self.index.get(teams[tm]["cmd"]) for tm in teams}
+        if cmd != self.last_teams["c"]:
+            line["c"] = cmd
+            self.last_teams["c"] = cmd
+        sq = {}
+        for tm, info in teams.items():
+            last = self.last_teams["sq"].setdefault(tm, {})
+            changed = {name: row for name, row in info["sq"].items() if last.get(name) != row}
+            gone = [name for name in last if name not in info["sq"]]
+            for name in gone:
+                changed[name] = None   # squad disbanded
+                del last[name]
+            last.update({k: v for k, v in changed.items() if v is not None})
+            if changed:
+                sq[tm] = changed
+        if sq:
+            line["sq"] = sq
+        if server_state and server_state != self.last_teams["g"]:
+            line["g"] = server_state
+            self.last_teams["g"] = server_state
+        if line:
+            line = {"t": round(now - self.start_ts, 1), **line}
+            self.teams_f.write(json.dumps(line, separators=(",", ":"), ensure_ascii=False) + "\n")
+
     def add_event(self, ev: dict) -> None:
         ev = dict(ev)
         ev["t"] = round(ev.pop("ts") - self.start_ts, 1)
@@ -171,6 +216,7 @@ class MatchWriter:
         self.frames_f.flush()
         self.events_f.flush()
         self.stats_f.flush()
+        self.teams_f.flush()
         if self._players_dirty:
             _write_json(self.dir / "players.json", self.players)
             self._players_dirty = False
@@ -185,6 +231,7 @@ class MatchWriter:
         self.frames_f.close()
         self.events_f.close()
         self.stats_f.close()
+        self.teams_f.close()
         if self.meta["frames"] == 0:
             # Nobody on the map (empty server, or stopped right away): nothing to replay
             shutil.rmtree(self.dir, ignore_errors=True)
@@ -195,6 +242,7 @@ class MatchWriter:
         self.meta["bytes_frames"] = _compress(self.dir / "frames.jsonl")
         self.meta["bytes_events"] = _compress(self.dir / "events.jsonl")
         self.meta["bytes_stats"] = _compress(self.dir / "stats.jsonl")
+        self.meta["bytes_teams"] = _compress(self.dir / "teams.jsonl")
         self.save_meta()
         return self.meta
 
@@ -219,6 +267,7 @@ def finalize_interrupted(server_dir: Path) -> list:
             meta["bytes_frames"] = _compress(d / "frames.jsonl")
             meta["bytes_events"] = _compress(d / "events.jsonl")
             meta["bytes_stats"] = _compress(d / "stats.jsonl")
+            meta["bytes_teams"] = _compress(d / "teams.jsonl")
             _write_json(meta_path, meta)
             fixed.append(d.name)
     return fixed

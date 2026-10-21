@@ -1,0 +1,22 @@
+{
+ "_comment": "Game role -> icon file in this folder. Change a file name here to use another icon.",
+ "roles": {
+  "armycommander": "commander.png",
+  "squadleader": "squad leader.png",
+  "rifleman": "rifleman.png",
+  "medic": "medic.png",
+  "engineer": "engineer.png",
+  "grenadier": "grenadier.png",
+  "specialist": "specialist.png",
+  "heavymachinegunner": "machine gunner.png",
+  "sniper": "sniper.png",
+  "spotter": "spotter.png",
+  "tankcommander": "tank commander.png",
+  "crewman": "armor crewman.png",
+  "helicopterpilot": "helicopter pilot.png",
+  "helicopterlogisticsofficer": "Copliot.png",
+  "mortarobserver": "mortar observer.png",
+  "mortarsupport": "mortar support.png",
+  "mortargunner": "mortar gunner.png"
+ }
+}

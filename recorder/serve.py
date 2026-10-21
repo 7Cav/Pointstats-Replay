@@ -7,6 +7,7 @@ Pages:
   /                         home: the servers, then each server's matches
   /replay/<server>/<match>  the replay (add ?download=1 to save it as one .html file)
   /maps                     HLL Maps: the interactive tactical map (with drawing tools)
+  /hof                      HLL Hall of fame: stats over every recorded match
 
 It only reads the files in data/; it never talks to CRCON or the game servers.
 There are no accounts yet: by default it only answers this computer (127.0.0.1).
@@ -34,6 +35,7 @@ sys.path.insert(0, str(HERE / "tools"))
 from hllrec.config import _read_env_file  # noqa: E402
 import build_replay  # noqa: E402
 import build_tacmap  # noqa: E402
+import hof  # noqa: E402
 
 log = logging.getLogger("web")
 ENV = _read_env_file()
@@ -41,6 +43,7 @@ DATA = Path(ENV.get("DATA_DIR", str(ROOT / "data" / "matches")))
 DATA = DATA if DATA.is_absolute() else ROOT / DATA
 CACHE = ROOT / "data" / "replays"
 INDEX = ROOT / "web" / "index.html"
+HOF_PAGE = ROOT / "web" / "hof.html"
 _lock = threading.Lock()
 FAVICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#d9b44a"/></svg>'
 
@@ -125,17 +128,18 @@ _loaded = {}
 
 def reload_builders() -> None:
     """Pick up changes to the builder code without restarting the website."""
-    global build_replay, build_tacmap
+    global build_replay, build_tacmap, hof
     import importlib
     import mapdata
-    for mod in (mapdata, build_replay, build_tacmap):
+    for mod in (mapdata, build_replay, build_tacmap, hof):
         f = Path(mod.__file__)
         if _loaded.get(f.name, f.stat().st_mtime) != f.stat().st_mtime:
             importlib.reload(mapdata)
             build_replay = importlib.reload(build_replay)
             build_tacmap = importlib.reload(build_tacmap)
+            hof = importlib.reload(hof)
             break
-    for mod in (mapdata, build_replay, build_tacmap):
+    for mod in (mapdata, build_replay, build_tacmap, hof):
         f = Path(mod.__file__)
         _loaded[f.name] = f.stat().st_mtime
 
@@ -199,6 +203,17 @@ class Handler(BaseHTTPRequestHandler):
                     name = f"{parts[1]}_{parts[2]}.html"
                     extra["Content-Disposition"] = f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}"
                 return self.send(200, replay_html(folder), "text/html; charset=utf-8", extra)
+            if parts == ["hof"]:
+                return self.send(200, HOF_PAGE.read_bytes(), "text/html; charset=utf-8")
+            if parts == ["api", "hof"]:
+                srv = (parse_qs(url.query).get("server") or [None])[0]
+                if srv and srv not in [d.name for d in DATA.iterdir() if d.is_dir()]:
+                    return self.not_found()
+                names = {k[len("SERVER_NAME_"):]: v for k, v in ENV.items() if k.startswith("SERVER_NAME_")}
+                with _lock:
+                    reload_builders()
+                    data = hof.hall_of_fame(DATA, names, srv)
+                return self.json(data)
             if parts == ["tacmap"]:
                 return self.send(301, b"", "text/plain", {"Location": "/maps"})
             if parts == ["maps"]:
