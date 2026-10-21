@@ -30,6 +30,15 @@
   #tools .sw { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); }
   #tools .sw.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); background-clip: padding-box; }
   #tools .wd { display: inline-block; background: currentColor; border-radius: 3px; width: 14px; vertical-align: middle; }
+  .fsw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255,255,255,.5); vertical-align: -2px; margin-right: 3px; }
+  .fsw.none { background: repeating-linear-gradient(135deg, transparent 0 4px, rgba(255,90,79,.9) 4px 5.5px); }
+  #fillPanel { position: absolute; display: none; top: calc(100% + 10px); right: 0; width: 220px; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 4; }
+  #fillPanel.open { display: block; }
+  #fillPanel .fl { font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+  #fillSws { display: flex; flex-wrap: wrap; gap: 5px; }
+  #fillSws button { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 5px; border: 2px solid rgba(255,255,255,.25); }
+  #fillSws button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  #fillOp { width: 100%; accent-color: var(--accent); }
   #iconPanel { position: absolute; display: none; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; width: min(520px, calc(100vw - 340px));
     max-height: 60vh; overflow-y: auto; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   #iconPanel.open { display: block; }
@@ -151,6 +160,7 @@
       <button data-t="pen" title="Free drawing (P)">✏️</button>
       <button data-t="line" title="Straight line (L)">╱</button>
       <button data-t="arrow" title="Arrow (A)">➜</button>
+      <button data-t="rect" title="Rectangle (R)">▭</button>
       <button data-t="circle" title="Circle (C)">◯</button>
       <button data-t="text" title="Text (T)">T</button>
       <button data-t="icon" id="iconBtn" title="Place an asset: garrison, outpost, tank… (I)">🚩</button>
@@ -160,6 +170,11 @@
     <div class="grp" id="swatches"></div>
     <span class="sep"></span>
     <div class="grp" id="widths"></div>
+    <span class="sep"></span>
+    <div class="grp" style="position:relative"><button id="fillBtn" title="Fill of rectangles and circles: colour and opacity"><span id="fillSw" class="fsw"></span> Fill</button>
+      <div id="fillPanel"><div class="fl">Fill colour</div><div id="fillSws"></div>
+        <div class="fl" style="margin-top:8px">Opacity <b id="fillPct"></b></div><input type="range" id="fillOp" min="5" max="100" step="5">
+        <div class="fl" style="margin-top:6px;color:var(--faint)">The border uses the colour and thickness picked in the toolbar.</div></div></div>
     <span class="sep"></span>
     <div class="grp"><button id="undo" title="Undo (Ctrl+Z)">↶</button><button id="clear" title="Delete all drawings on this map">🗑</button></div>
     <div id="iconPanel"></div>
@@ -477,7 +492,8 @@ function iconBox(sh) {   // screen rectangle of a placed icon
 // Widths and text sizes are in cm too: they scale with the map like ink on paper.
 const COLORS = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#0a84ff', '#bf5af2', '#ffffff', '#111111'];
 const WIDTHS = [{ k: 'S', px: 2 }, { k: 'M', px: 4 }, { k: 'L', px: 8 }];
-const pen = { tool: 'move', color: COLORS[0], w: 1 };
+const pen = { tool: 'move', color: COLORS[0], w: 1, fill: null, op: 0.35 };   // fill: colour of rectangles and circles (null = none)
+try { const f = JSON.parse(localStorage.getItem('hll-maps-fill') || 'null'); if (f) { pen.fill = f.fill; pen.op = f.op; } } catch {}
 let DRAW = {};          // map id -> list of shapes
 let cur = null;         // shape being drawn
 const drawKey = 'hll-maps-drawings-v1';
@@ -509,6 +525,7 @@ function drawShape(c, sh) {
   const path = () => {
     c.beginPath();
     if (sh.t === 'circle') { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); c.arc(P[0][0], P[0][1], r, 0, 7); return; }
+    if (sh.t === 'rect') { c.rect(Math.min(P[0][0], P[1][0]), Math.min(P[0][1], P[1][1]), Math.abs(P[1][0] - P[0][0]), Math.abs(P[1][1] - P[0][1])); return; }
     P.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
     if (sh.t === 'arrow' && P.length > 1) {
       const a = P[P.length - 2], b = P[P.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = Math.max(10, lw * 4);
@@ -516,6 +533,7 @@ function drawShape(c, sh) {
       c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45));
     }
   };
+  if (sh.f && (sh.t === 'rect' || sh.t === 'circle')) { path(); c.globalAlpha = sh.o ?? 0.35; c.fillStyle = sh.f; c.fill(); c.globalAlpha = 1; }
   path(); c.strokeStyle = halo; c.lineWidth = lw + 2; c.stroke();
   path(); c.strokeStyle = sh.c; c.lineWidth = lw; c.stroke();
   c.restore();
@@ -524,7 +542,13 @@ function distToShape(sh, wx, wy) {   // in cm
   if (sh.t === 'icon') { const b = iconBox(sh); if (!b) return Infinity; const [sx, sy] = W2S(wx, wy);
     const dx = Math.max(b.x - sx, 0, sx - b.x - b.w), dy = Math.max(b.y - sy, 0, sy - b.y - b.h); return Math.hypot(dx, dy) * cmPerPx(); }
   if (sh.t === 'text') return Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy) - sh.w * 4.5 * sh.text.length * 0.3;
-  if (sh.t === 'circle') { const r = Math.hypot(sh.p[1][0] - sh.p[0][0], sh.p[1][1] - sh.p[0][1]); return Math.abs(Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy) - r); }
+  if (sh.t === 'circle') { const r = Math.hypot(sh.p[1][0] - sh.p[0][0], sh.p[1][1] - sh.p[0][1]), d = Math.hypot(sh.p[0][0] - wx, sh.p[0][1] - wy); return sh.f && d <= r ? 0 : Math.abs(d - r); }
+  if (sh.t === 'rect') {
+    const x0 = Math.min(sh.p[0][0], sh.p[1][0]), x1 = Math.max(sh.p[0][0], sh.p[1][0]), y0 = Math.min(sh.p[0][1], sh.p[1][1]), y1 = Math.max(sh.p[0][1], sh.p[1][1]);
+    const inside = wx >= x0 && wx <= x1 && wy >= y0 && wy <= y1;
+    if (inside) return sh.f ? 0 : Math.min(wx - x0, x1 - wx, wy - y0, y1 - wy);
+    return Math.hypot(Math.max(x0 - wx, 0, wx - x1), Math.max(y0 - wy, 0, wy - y1));
+  }
   let best = Infinity;
   for (let i = 0; i < sh.p.length; i++) {
     const a = sh.p[i], b = sh.p[Math.min(i + 1, sh.p.length - 1)], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
@@ -538,7 +562,7 @@ function setTool(t) {
   $('toolBtns').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   cv.classList.toggle('pen', ['pen', 'line', 'arrow', 'circle'].includes(t));
   cv.classList.toggle('erase', t === 'erase'); cv.classList.toggle('text', t === 'text');
-  cv.classList.toggle('pen', ['pen', 'line', 'arrow', 'circle', 'icon'].includes(t));
+  cv.classList.toggle('pen', ['pen', 'line', 'arrow', 'circle', 'rect', 'icon'].includes(t));
   $('iconPanel').classList.toggle('open', t === 'icon' && !iconSel);
   if (t !== 'move' && !$('tDraw').checked) { $('tDraw').checked = true; render(); }
 }
@@ -568,6 +592,7 @@ function startDraw(e) {
     addShape({ t: 'icon', id: iconSel, p: [[Math.round(w[0]), Math.round(w[1])]] }); return true;
   }
   cur = { t: pen.tool, c: pen.color, w: WIDTHS[pen.w].px * cmPerPx(), p: [w, w] };
+  if ((cur.t === 'rect' || cur.t === 'circle') && pen.fill) { cur.f = pen.fill; cur.o = pen.op; }
   return true;
 }
 function moveDraw(e) {
@@ -610,6 +635,22 @@ function markPen() {
 $('swatches').querySelectorAll('.sw').forEach(b => b.onclick = () => { pen.color = b.dataset.c; markPen(); if (pen.tool === 'move') setTool('pen'); });
 $('widths').querySelectorAll('button').forEach(b => b.onclick = () => { pen.w = +b.dataset.w; markPen(); });
 markPen();
+// fill colour and opacity (rectangles and circles)
+function markFill() {
+  $('fillSw').className = 'fsw' + (pen.fill ? '' : ' none'); $('fillSw').style.background = pen.fill ? pen.fill : '';
+  $('fillSw').style.opacity = pen.fill ? Math.max(0.35, pen.op) : 1;
+  $('fillSws').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.f || null) === pen.fill));
+  $('fillOp').value = Math.round(pen.op * 100); $('fillPct').textContent = Math.round(pen.op * 100) + '%';
+  try { localStorage.setItem('hll-maps-fill', JSON.stringify({ fill: pen.fill, op: pen.op })); } catch {}
+}
+$('fillSws').innerHTML = `<button data-f="" class="fsw none" title="No fill"></button>` + COLORS.map(c => `<button data-f="${c}" style="background:${c}" title="${c}"></button>`).join('');
+$('fillSws').querySelectorAll('button').forEach(b => b.onclick = () => { pen.fill = b.dataset.f || null; markFill();
+  if (pen.fill && !['rect', 'circle'].includes(pen.tool)) setTool('rect'); });
+$('fillOp').oninput = () => { pen.op = +$('fillOp').value / 100; markFill(); };
+$('fillBtn').onclick = e => { e.stopPropagation(); $('fillPanel').classList.toggle('open'); };
+$('fillPanel').addEventListener('mousedown', e => e.stopPropagation());
+window.addEventListener('mousedown', e => { if (!$('fillPanel').contains(e.target) && e.target !== $('fillBtn')) $('fillPanel').classList.remove('open'); });
+markFill();
 $('undo').onclick = () => { const l = shapes(); if (l.length) { l.pop(); saveDrawings(); render(); } };
 $('clear').onclick = () => { if (!shapes().length) return; if (confirm('Delete all drawings on this map?')) { DRAW[M.id] = []; saveDrawings(); render(); } };
 $('textIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') commitText(); if (e.key === 'Escape') { $('textIn').value = ''; commitText(); } });
@@ -619,7 +660,7 @@ window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('undo').click(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const t = { m: 'move', p: 'pen', l: 'line', a: 'arrow', c: 'circle', t: 'text', e: 'erase', i: 'icon' }[e.key.toLowerCase()];
+  const t = { m: 'move', p: 'pen', l: 'line', a: 'arrow', c: 'circle', r: 'rect', t: 'text', e: 'erase', i: 'icon' }[e.key.toLowerCase()];
   if (t) setTool(t);
   if (e.key === 'Escape') { cur = null; setTool('move'); render(); }
 });

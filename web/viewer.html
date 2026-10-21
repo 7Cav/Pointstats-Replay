@@ -509,11 +509,12 @@ function getSites() {
     c.squads = new Set(c.sp.map(s2 => s2.squad).filter(isSq));
     const anyone = c.sp.some(s2 => !isSq(s2.squad) || s2.role === 'armycommander');
     const early = MATCH_START_T != null && c.t0 < MATCH_START_T + 90;
-    c.kind = edge(c.x, c.y) || early ? 'HQ' : (c.squads.size >= 2 || anyone) ? 'garrison' : 'outpost';
+    // patch 1.7: a stopped boat (driver out) is a spawn point for the whole team
+    c.kind = edge(c.x, c.y) || early ? 'HQ' : isWater(c.x, c.y) ? 'boat' : (c.squads.size >= 2 || anyone) ? 'garrison' : 'outpost';
     if (c.n < 2 && c.kind !== 'HQ') continue;
     for (const s2 of c.sp) s2.site = c;
-    c.label = c.kind === 'HQ' ? 'HQ' : c.kind === 'outpost' ? 'Outpost' : c.team === 'axis' ? 'Garrison / tunnel' : 'Garrison';
-    if (c.kind !== 'HQ') {
+    c.label = c.kind === 'HQ' ? 'HQ' : c.kind === 'boat' ? 'Boat spawn' : c.kind === 'outpost' ? 'Outpost' : c.team === 'axis' ? 'Garrison / tunnel' : 'Garrison';
+    if (c.kind !== 'HQ' && c.kind !== 'boat') {
       // placed (est.): a leader of that team standing there in the 3 minutes before the first spawn
       let best = null;
       for (let i = 0; i < N; i++) { const u = unitAt(i, c.t0 - 5); if (!u || u[1] !== c.team || !LEAD.has(u[3])) continue;
@@ -529,7 +530,7 @@ function getSites() {
       }
     }
     // on the map until destroyed; without proof, until 5 min after its last use when it stopped being used long before the end
-    c.end = c.destroyed ? c.destroyed.t : (T1 - c.t1 > 600 ? c.t1 + 300 : T1);
+    c.end = c.destroyed ? c.destroyed.t : c.kind === 'boat' ? c.t1 + 60 : (T1 - c.t1 > 600 ? c.t1 + 300 : T1);   // a boat drives away
     SITES.push(c);
   }
   return SITES;
@@ -797,7 +798,7 @@ function badge(x, y, w, h, team, icon, text, opts2 = {}) {
 function assetLegend() {
   const el = $('lgAssets'); if (!el) return;
   const it = (icon, team, label) => { const c = tinted(icon, lighten(TEAM_COLOR[team], 0.35)); return c ? `<span class="lga"><img src="${c.toDataURL()}" alt="">${label}</span>` : ''; };
-  const h = it('us-tank', 'allies', 'tank') + it('transport-helicopter', 'allies', 'helicopter') + it('us-transport-truck', 'allies', 'truck / jeep') + it('us-boat', 'allies', 'boat') +
+  const h = it('us-tank', 'allies', 'tank') + it('transport-helicopter', 'allies', 'helicopter') + it('us-transport-truck', 'allies', 'truck / jeep') + it('us-boat', 'allies', 'boat (stopped with spawns: boat spawn)') +
     it('us-garrison', 'allies', 'garrison (NVA: or tunnel)') + it('us-outpost', 'allies', 'outpost') + it('supplies', 'allies', 'supplies: helicopter landing or specialist +points');
   if (h) el.innerHTML = h + ' <span>· dark boxes, team-coloured border · all estimated · hover for details</span>';
 }
@@ -810,8 +811,8 @@ function drawSites(zoom) {
     if ((c.team === 'allies' && !opts.us) || (c.team === 'axis' && !opts.nva)) continue;
     const [x, y] = scr(c.x, c.y), side = c.team === 'allies' ? 'us' : 'nva';
     const dead = c.destroyed && t > c.destroyed.t, stale = !dead && t > c.t1 + 120;
-    const icon = c.kind === 'HQ' ? null : c.kind === 'outpost' ? side + '-outpost' : side + '-garrison';
-    const h = (c.kind === 'HQ' ? 15 : 21.5) * z, w = c.kind === 'HQ' ? 22 * z : 18 * z;
+    const icon = c.kind === 'HQ' ? null : c.kind === 'boat' ? side + '-boat' : c.kind === 'outpost' ? side + '-outpost' : side + '-garrison';
+    const h = (c.kind === 'HQ' ? 15 : c.kind === 'boat' ? 16 : 21.5) * z, w = c.kind === 'HQ' ? 22 * z : c.kind === 'boat' ? 28 * z : 18 * z;
     ctx.globalAlpha = dead ? 0.55 : stale ? 0.5 : 1;
     badge(x, y, w, h, c.team, icon, 'HQ', { dashed: stale || dead, thin: c.kind === 'HQ' });
     if (dead) { ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x - w / 2, y - h / 2); ctx.lineTo(x + w / 2, y + h / 2); ctx.moveTo(x + w / 2, y - h / 2); ctx.lineTo(x - w / 2, y + h / 2); ctx.stroke(); }
@@ -826,7 +827,8 @@ function drawSites(zoom) {
       `${used} spawn${used === 1 ? '' : 's'} so far${sq ? ' · ' + esc(sq) : ''}<br>first used ${fmt(c.t0)} · last used ${fmt(c.sp.filter(s2 => s2.t <= t).pop().t)}` +
       (c.placed ? `<br>placed by ${esc(P[c.placed.i].name)}? (stood there at ${fmt(c.placed.t)})` : '') +
       (dead ? `<br><span style="color:#ff9b94">destroyed ${fmt(c.destroyed.t)}? ${esc(P[c.destroyed.i].name)} reached it, never used again</span>` : stale ? `<br><span style="color:#9aa39b">not used for ${fmt(t - c.t1)}</span>` : '') +
-      (c.kind === 'outpost' ? '<br><span style="color:#9aa39b">one squad only: outpost, or a garrison only that squad used</span>' : '') });
+      (c.kind === 'outpost' ? '<br><span style="color:#9aa39b">one squad only: outpost, or a garrison only that squad used</span>' : '') +
+      (c.kind === 'boat' ? '<br><span style="color:#9aa39b">players spawned on the water: a stopped boat (driver out)</span>' : '') });
   }
 }
 // specialists earning support points (est. supply drops): the game logs no drop, but the scoreboard
@@ -1344,7 +1346,7 @@ const KD = P.map(() => '');
   for (let i = 0; i < N; i++) KD[i] = (kc[i] || dc[i]) ? `${kc[i]}/${dc[i]}` : ''; }
 
 const VEH_LABEL = { tank: 'tank', helicopter: 'helicopter', boat: 'boat', vehicle: 'vehicle' };
-const SPAWN_LABEL = { HQ: 'HQ', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', revive: 'revived where he fell (est.)', start: 'already in game when recording started' };
+const SPAWN_LABEL = { HQ: 'HQ', boat: 'boat (est.)', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', revive: 'revived where he fell (est.)', start: 'already in game when recording started' };
 const END_LABEL = { killed: '', left: 'left the server', redeploy: 'redeployed / switched', end: 'alive at the end' };
 function openPlayer(i) { selPlayer = i; selLife = null; follow = null; const L = buildLives()[i]; if (L.length) fitLife(mergeLives(L)); renderPlayer(); draw(); drawHist(); cardPlayer = i; renderLive(); if (!$('tab-card').hidden) renderPlayerCard(); }
 const mergeLives = lives => ({ pts: lives.flatMap(L => L.pts), kills: lives.flatMap(L => L.kills) });
@@ -2061,7 +2063,7 @@ function computeTactics() {
   const hqs = getSites().filter(c => c.kind === 'HQ');
   for (const r of X.rides) { if (!r.pilot || r.kind !== 'helicopter') continue;
     if (((MAPD.us_side || '').includes('top') ? Math.abs(r.to[2]) : Math.abs(r.to[1])) > 0.85 * E || hqs.some(c => c.team === r.team && Math.hypot(c.x - r.to[1], c.y - r.to[2]) < 15000)) continue;   // back at the HQ
-    const near = X.sites.filter(c => c.team === r.team && c.kind !== 'HQ').map(c => ({ c, d: Math.hypot(c.x - r.to[1], c.y - r.to[2]) / 100 })).sort((a, b) => a.d - b.d)[0];
+    const near = X.sites.filter(c => c.team === r.team && c.kind !== 'HQ' && c.kind !== 'Boat spawn').map(c => ({ c, d: Math.hypot(c.x - r.to[1], c.y - r.to[2]) / 100 })).sort((a, b) => a.d - b.d)[0];
     X.landings.push({ i: r.i, t: r.t1, x: r.to[1], y: r.to[2], team: r.team, garrison: near && near.d < 120 ? near : null }); }
   TAC = X;
   return X;
@@ -2632,7 +2634,7 @@ function computeExtra() {
     if (L.spawn === 'start' || L.spawn === 'revive' || !L.team) return; const s0 = L.pts[0];
     if (pts.some(p => Math.hypot(p.x - s0[1], p.y - s0[2]) <= p.r)) return;   // spawned on the point itself
     const hit = L.pts.find(q => pts.some(p => Math.hypot(p.x - q[1], p.y - q[2]) <= p.r)); if (!hit) return;
-    const kind = { HQ: 'HQ', garrison: 'Garrison / tunnel', outpost: 'Outpost', spawn: 'Other spawn' }[L.spawn] || 'Other spawn';   // US: garrison only
+    const kind = { HQ: 'HQ', garrison: 'Garrison / tunnel', outpost: 'Outpost', boat: 'Boat', spawn: 'Other spawn' }[L.spawn] || 'Other spawn';   // US: garrison only
     const key = L.team + '|' + kind; (X.travel[key] = X.travel[key] || []).push(hit[0] - L.t0);
   });
   // ---- leaving, rage quits, team switches
@@ -2748,7 +2750,7 @@ function extraTacticsHTML() {
       return `<td style="background:rgba(217,180,74,${(0.06 + 0.55 * v / max).toFixed(2)});${v ? '' : 'color:var(--faint)'}">${v}</td>`; }).join('') + '</tr>'));
   h += `<div class="st-cat">Death traps <small>grid squares where a team died the most for the fewest kills (6+ deaths) · kills counted from where the shooter stood</small></div>` +
     tbl(['Square', 'Team', 'Deaths there', 'Kills from there', 'Kills per death'], X.traps.map(c => `<tr><td>${c.cell}</td><td>${dot(c.team)}${TEAM_NAME[c.team]}</td><td>${c.deaths}</td><td>${c.kills}</td><td>${c.ratio.toFixed(2)}</td></tr>`));
-  const kinds = ['HQ', 'Garrison / tunnel', 'Outpost', 'Other spawn'];
+  const kinds = ['HQ', 'Garrison / tunnel', 'Outpost', 'Boat', 'Other spawn'];
   h += `<div class="st-cat">Getting to the fight <small>time from a spawn to the first step inside the active strongpoint, same life (est.)</small></div>` +
     tbl(['Spawned at', 'US: lives that reached it', 'US median time', 'NVA: lives that reached it', 'NVA median time'], kinds.map(k => {
       const a = X.travel['allies|' + k] || [], b = X.travel['axis|' + k] || []; if (!a.length && !b.length) return '';
@@ -2813,7 +2815,7 @@ function computeKeyMoments() {
   const near = (i, x, y, ta, tb, dmax) => { const tr = tracks[i]; for (let k = Math.max(0, bisect(tr, ta)); k < tr.length && tr[k][0] <= tb; k++) { const q = tr[k];
     if (!isNaN(q[1]) && Math.hypot(q[1] - x, q[2] - y) <= dmax) return q[0]; } return null; };
   for (const c of getSites()) {
-    if (c.kind === 'HQ') continue;
+    if (c.kind === 'HQ' || c.kind === 'boat') continue;
     if (c.placed) add(c.placed.i, c.placed.t, 'team', `${c.label} placed (est.) in ${cellOf(c.x, c.y)} · ${c.n} spawns`);
     if (c.destroyed) add(c.destroyed.i, c.destroyed.t, 'destroyed', `Enemy ${c.label.toLowerCase()} destroyed (est.) in ${cellOf(c.x, c.y)} · never used again`);
   }
