@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maps</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root { --bg: #0f1210; --panel: #171b18; --panel-2: #1e2420; --line: #2c342e; --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c; --accent: #d9b44a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .nav { display: flex; gap: 4px; }
+  .nav a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 650; font-size: 15px; color: var(--muted); letter-spacing: .02em; }
+  .nav a:hover { color: var(--text); background: var(--panel-2); }
+  .nav a.on { color: var(--text); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--accent); }
+  .brand { font-weight: 700; font-size: 15px; letter-spacing: .02em; padding: 6px 4px; }
+  main { max-width: 860px; margin: 0 auto; padding: 48px 20px; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: .01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .game { display: block; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px 22px 20px; transition: border-color .15s, transform .15s; position: relative; }
+  .game:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .game .tag { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--accent); text-transform: uppercase; }
+  .game h2 { font-size: 19px; margin: 6px 0 6px; }
+  .game p { color: var(--muted); margin: 0; }
+  .game .soon { position: absolute; top: 18px; right: 18px; font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px; }
+  .game.off { opacity: .75; }
+</style>
+</head>
+<body>
+<header><nav class="nav" id="nav"><a href="/">7Cav Match Replays</a><a href="/hof">Servers Hall of fame</a><a class="on" href="/maps">Maps</a></nav></header>
+<main>
+  <h1>Pick a game</h1>
+  <p class="sub">Tactical maps with strongpoints, sector control, assets and drawing tools.</p>
+  <div class="games">
+    <a class="game" id="g-hllv" href="hllv"><div class="tag">HLL:V</div><h2>Hell Let Loose: Vietnam</h2><p>Every Vietnam map, ready to plan.</p></a>
+    <a class="game off" id="g-ww2" href="ww2"><span class="soon">Coming soon</span><div class="tag">HLL:WW2</div><h2>Hell Let Loose</h2><p>World War II maps.</p></a>
+  </div>
+</main>
+<script>
+const PUBLIC = /*__PUBLIC__*/false;
+const BASE = PUBLIC ? '' : '/maps';
+// old shared links (/maps#map=...) open the Vietnam maps directly
+if (/[#&]map=/.test(location.hash)) location.replace(BASE + '/hllv' + location.hash);
+document.getElementById('g-hllv').href = BASE + '/hllv';
+document.getElementById('g-ww2').href = BASE + '/ww2';
+if (PUBLIC) { document.getElementById('nav').outerHTML = '<div class="brand">HLL Maps</div>'; document.title = 'HLL Maps'; }
+else { const sc = document.createElement('script'); sc.src = '/auth.js'; document.body.appendChild(sc); }
+</script>
+</body>
+</html>

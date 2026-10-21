@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your Maps</title>
+<title>Maps</title>
 <style>
   :root {
     --bg: #0f1210; --panel: #171b18; --panel-2: #1f2521; --line: #2c342e;
@@ -75,6 +75,10 @@
   #tip { position: absolute; pointer-events: none; background: rgba(15,18,16,.95); border: 1px solid var(--line);
     border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; white-space: nowrap; }
   .brand { font-weight: 700; font-size: 15px; letter-spacing: .02em; padding: 6px 4px; }
+  .gamebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px 0 10px; font-size: 12px; }
+  .gamebar a { color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+  .gamebar a:hover { color: var(--text); border-color: var(--accent); }
+  .gamebar b { color: var(--accent); font-weight: 650; letter-spacing: .02em; }
   .brand small { color: var(--faint); font-weight: 500; margin-left: 8px; font-size: 12px; }
   #saveBox input { width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
   #saveBox input:focus { outline: 1px solid var(--accent); }
@@ -92,9 +96,10 @@
 </style>
 </head>
 <body>
-<header><nav class="nav" id="nav"><a href="/">7Cav Match Replays</a><a href="/hof">Servers Hall of fame</a><a class="on" href="/maps">Your Maps</a></nav></header>
+<header><nav class="nav" id="nav"><a href="/">7Cav Match Replays</a><a href="/hof">Servers Hall of fame</a><a class="on" href="/maps">Maps</a></nav></header>
 <div class="app">
 <aside>
+  <div class="gamebar"><a id="gamesLink" href="/maps">← Games</a><b>Hell Let Loose: Vietnam</b></div>
   <select id="mapSel"></select>
   <div class="note" id="mapNote"></div>
 
@@ -633,7 +638,7 @@ function readHash() {
   return { map: m.id, active: m.sectors.map((s, i) => Math.min(s.strongpoints.length - 1, +sp[i] || 0)), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
 }
 
-// ---------- saved maps (Your Maps, logged-in users only) ----------
+// ---------- saved maps (Maps, logged-in users only) ----------
 let SAVED = [], curSaved = null, nameTouched = false;
 function defaultName() {
   if (!M || nameTouched || curSaved) return;
@@ -695,8 +700,8 @@ async function initSaved() {
 }
 
 // ---------- start ----------
-if (PUBLIC) { $('nav').outerHTML = '<div class="brand">HLL Vietnam Maps<small>plan, draw, export</small></div>'; document.title = 'HLL Vietnam Maps'; }
-else if (!location.protocol.startsWith('http')) $('nav').innerHTML = '<a class="on">Your Maps</a>';
+if (PUBLIC) { $('nav').outerHTML = '<div class="brand">HLL Maps<small>plan, draw, export</small></div>'; document.title = 'HLL Maps · Vietnam'; $('gamesLink').href = '/'; }
+else if (!location.protocol.startsWith('http')) { $('nav').innerHTML = '<a class="on">Maps</a>'; $('gamesLink').style.display = 'none'; }
 if (!DATA) { document.body.innerHTML = '<p style="padding:24px">No map data. Build with: python recorder/tools/build_tacmap.py</p>'; }
 else {
   $('mapSel').innerHTML = DATA.maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');

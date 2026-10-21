@@ -70,8 +70,8 @@ Each match is saved in `data/matches/<server>/<date>_<map>/`:
 - `teams.jsonl.xz` (commanders, each squad's type, leader and scores, the server queue, every 15 s)
 
 The website has three tabs: **7Cav Match Replays**, **Servers Hall of fame** (stats over every recorded match,
-built from `data/summaries/`, which is made automatically) and **Your Maps**.
-In **Your Maps**, each logged-in user can save a map (strongpoints, sector owners, assets, drawings) under a name
+built from `data/summaries/`, which is made automatically) and **Maps**. **Maps** first asks for the game: Hell Let Loose: Vietnam (`/maps/hllv`) or WWII (`/maps/ww2`, coming soon).
+In **Maps**, each logged-in user can save a map (strongpoints, sector owners, assets, drawings) under a name
 and open it again later. Saved maps are kept per user in `data/usermaps/<login>.json` (not a cache: back it up).
 
 ### Public maps page (optional)

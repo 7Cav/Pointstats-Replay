@@ -6,9 +6,9 @@ Usage, from the project folder:
 Pages:
   /                         home: the servers, then each server's matches
   /replay/<server>/<match>  the replay (add ?download=1 to save it as one .html file)
-  /maps                     Your Maps: the interactive tactical map (with drawing tools)
+  /maps                     Maps: pick a game, then /maps/hllv (Vietnam tactical map) or /maps/ww2 (coming soon)
   /hof                      Servers Hall of fame: stats over every recorded match
-  /api/mymaps               the maps each user saved from Your Maps (data/usermaps/<login>.json)
+  /api/mymaps               the maps each user saved from Maps (data/usermaps/<login>.json)
 
 It only reads the files in data/; it never talks to CRCON or the game servers.
 Every page needs a login. Accounts are made in the admin panel (/admin); the first
@@ -223,6 +223,12 @@ def tacmap_html() -> bytes:
 _public_cache = {}
 
 
+def page_bytes(name: str, public: bool) -> bytes:
+    """A small page of web/, in its private or public version."""
+    html = (WEB / name).read_bytes()
+    return html.replace(b"/*__PUBLIC__*/false", b"true", 1) if public else html
+
+
 def public_tacmap_html() -> bytes:
     """The same maps page for the public address: no login, no saving, no links to the private pages."""
     html = tacmap_html()
@@ -233,7 +239,7 @@ def public_tacmap_html() -> bytes:
     return _public_cache["html"]
 
 
-# ---- maps saved by the users (Your Maps) ------------------------------------------
+# ---- maps saved by the users (Maps) ------------------------------------------
 _maps_lock = threading.Lock()
 MAP_ID_RE = re.compile(r"^[a-z0-9_-]{1,24}$")
 
@@ -307,8 +313,18 @@ class PublicHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         try:
-            if path in ("/", "/index.html", "/maps"):
+            if path in ("/", "/index.html"):
+                return self.send(200, page_bytes("maps_home.html", True), "text/html; charset=utf-8")
+            if path == "/hllv":
                 return self.send(200, public_tacmap_html(), "text/html; charset=utf-8")
+            if path == "/ww2":
+                return self.send(200, page_bytes("coming_soon.html", True), "text/html; charset=utf-8")
+            if path == "/maps":
+                self.send_response(301)
+                self.send_header("Location", "/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if path == "/favicon.ico":
                 return self.send(200, FAVICON, "image/svg+xml")
             return self.send(404, b"Not found", "text/plain; charset=utf-8")
@@ -461,7 +477,11 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["tacmap"]:
                 return self.send(301, b"", "text/plain", {"Location": "/maps"})
             if parts == ["maps"]:
+                return self.send(200, page_bytes("maps_home.html", False), "text/html; charset=utf-8")
+            if parts == ["maps", "hllv"]:
                 return self.send(200, tacmap_html(), "text/html; charset=utf-8")
+            if parts == ["maps", "ww2"]:
+                return self.send(200, page_bytes("coming_soon.html", False), "text/html; charset=utf-8")
             return self.not_found()
         except (BrokenPipeError, ConnectionResetError):
             pass
