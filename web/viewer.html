@@ -770,29 +770,33 @@ const ICONS = {
   supplies: { body: P2('M4.5 6H19.5A1.5 1.5 0 0 1 21 7.5V18.5A1.5 1.5 0 0 1 19.5 20H4.5A1.5 1.5 0 0 1 3 18.5V7.5A1.5 1.5 0 0 1 4.5 6Z'), ops: [['s', P2('M3 10.5H21M12 10.5V20M9.5 8.2H14.5'), 1.5]] },
   tank: { body: P2('M2 3H22A1.5 1.5 0 0 1 23.5 4.5V19.5A1.5 1.5 0 0 1 22 21H2A1.5 1.5 0 0 1 0.5 19.5V4.5A1.5 1.5 0 0 1 2 3Z'),
     ops: [['d', P2('M0.5 3H23.5V7H0.5ZM0.5 17H23.5V21H0.5Z')], ['L', P2('M14.5 10.8H25.5V13.2H14.5Z')], ['L', P2('M7.5 8H14A1.5 1.5 0 0 1 15.5 9.5V14.5A1.5 1.5 0 0 1 14 16H7.5A1.5 1.5 0 0 1 6 14.5V9.5A1.5 1.5 0 0 1 7.5 8Z')]] },
-  heli: { body: P2('M14.5 8A6.5 4.2 0 1 1 14.49 8ZM1 10.9H9V13.1H1Z'),
-    disc: P2('M14 1.5A10.5 10.5 0 1 1 13.99 1.5Z'), ops: [['s', P2('M1.5 8.5V15.5'), 1.6], ['f', P2('M18.3 9.8A2.2 2.2 0 1 1 18.29 9.8Z'), 0, 0.9]] },
+  heli: { body: P2('M15 6.6A7.2 5.4 0 1 1 14.99 6.6ZM1 10.4H9V13.6H1Z'),
+    disc: P2('M14 1.5A10.5 10.5 0 1 1 13.99 1.5Z'), ops: [['s', P2('M1.5 8.5V15.5'), 1.6], ['f', P2('M19 10.4A1.6 1.6 0 1 1 18.99 10.4Z')]] },
   truck: { body: P2('M1 5H15.5V19H1ZM17 6.5H21.5A1.5 1.5 0 0 1 23 8V16A1.5 1.5 0 0 1 21.5 17.5H17Z'), ops: [['s', P2('M4.5 8.5V15.5M8.2 8.5V15.5M11.9 8.5V15.5'), 1.2, 0.8], ['c', P2('M20 8H22V16H20Z')]] },
   boat: { body: P2('M1 6.5H15Q23.8 12 15 17.5H1Z'), ops: [['c', P2('M7 9.3H12.5V14.7H7Z')], ['s', P2('M2.5 12H5'), 1.4]] },
 };
-// kind: key of ICONS · size in px · team colour fill, dark outline, white details · o: { rot, dashed, alpha }
+// kind: key of ICONS · size in px · o: { rot, dashed }
+// Light icons (near white, supplies amber) with the team colour as a thick border and details:
+// players are filled team-colour dots, so assets never look like them.
+const ICON_FILL = '#f5f3ea', SUPPLY_FILL = '#ffc93c';
 function mapIcon(kind, x, y, size, team, o = {}, g = ctx) {
   const I = ICONS[kind]; if (!I) return;
-  const col = TEAM_COLOR[team] || '#ccc', k = size / 24, base = g.globalAlpha;
+  const col = TEAM_COLOR[team] || '#888', k = size / 24, base = g.globalAlpha;
+  const fill = kind === 'supplies' ? SUPPLY_FILL : ICON_FILL, ink = kind === 'supplies' ? '#3b2c05' : col;
   g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot); g.scale(k, k); g.translate(-12, -12);
   g.lineJoin = 'round'; g.lineCap = 'round';
-  if (I.disc) { g.fillStyle = col + '33'; g.fill(I.disc); g.strokeStyle = col + 'aa'; g.lineWidth = 1 / Math.max(k, 0.6); g.stroke(I.disc); }
-  g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 5; g.shadowOffsetY = 1;
-  g.fillStyle = col; g.fill(I.body); g.shadowColor = 'transparent';
-  g.strokeStyle = '#0b0d0b'; g.lineWidth = 1.7; if (o.dashed) g.setLineDash([2.5, 2]); g.stroke(I.body); g.setLineDash([]);
+  if (I.disc) { g.fillStyle = col + '30'; g.fill(I.disc); g.strokeStyle = col; g.lineWidth = 1.2; g.setLineDash([2, 2]); g.stroke(I.disc); g.setLineDash([]); }
+  // dark halo, light body, team border
+  g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 5; g.shadowOffsetY = 1;
+  g.strokeStyle = '#0b0d0b'; g.lineWidth = 4.6; g.stroke(I.body); g.shadowColor = 'transparent';
+  g.fillStyle = fill; g.fill(I.body);
+  g.strokeStyle = col; g.lineWidth = 2.4; if (o.dashed) g.setLineDash([3, 2.2]); g.stroke(I.body); g.setLineDash([]);
   for (const [m, path, w, a] of I.ops) {
     g.globalAlpha = base * (a ?? 1);
-    if (m === 'f') { g.fillStyle = '#fff'; g.fill(path); }
-    else if (m === 'd') { g.fillStyle = 'rgba(0,0,0,.38)'; g.fill(path); }
-    else if (m === 'L') { g.fillStyle = col; g.fill(path); g.fillStyle = 'rgba(255,255,255,.28)'; g.fill(path); g.strokeStyle = '#0b0d0b'; g.lineWidth = 1.3; g.stroke(path); }
-    else if (m === 'k') { g.fillStyle = 'rgba(0,0,0,.32)'; g.fill(path); g.strokeStyle = '#fff'; g.lineWidth = 1.3; g.stroke(path); }
-    else if (m === 'c') { g.fillStyle = col; g.fill(path); g.strokeStyle = '#fff'; g.lineWidth = 1.1; g.stroke(path); }
-    else { g.strokeStyle = '#fff'; g.lineWidth = w || 1.5; g.stroke(path); }
+    if (m === 'f') { g.fillStyle = ink; g.fill(path); }
+    else if (m === 'd') { g.fillStyle = col; g.globalAlpha = base * 0.55; g.fill(path); }
+    else if (m === 'L' || m === 'k' || m === 'c') { g.fillStyle = col; g.fill(path); g.strokeStyle = '#0b0d0b'; g.lineWidth = 1.1; g.stroke(path); }
+    else { g.strokeStyle = ink; g.lineWidth = w || 1.5; g.stroke(path); }
   }
   g.restore();
 }
