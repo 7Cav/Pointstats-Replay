@@ -214,5 +214,6 @@ if (st.get('s')) { $('srv').insertAdjacentHTML('beforeend', `<option value="${es
 if (st.get('p')) { current = st.get('p'); view = 'player'; $('tabs').querySelector('[data-v=player]').hidden = false; document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.v === 'player')); }
 load();
 </script>
+<script>if (location.protocol.startsWith("http")) { const sc = document.createElement("script"); sc.src = "/auth.js"; document.body.appendChild(sc); }</script>
 </body>
 </html>

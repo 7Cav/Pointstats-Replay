@@ -43,7 +43,18 @@ Start the website (in a second terminal, the recorder keeps running in the first
 python recorder/serve.py
 ```
 Then open http://localhost:8080 : pick a server, then a match. Each replay can also be downloaded as one .html file.
-There is no login yet, so by default the website only answers the computer it runs on.
+
+### Accounts
+Every page needs a login. Create the first admin once, in a terminal (the password is typed, never shown):
+```
+python recorder/manage_users.py create-admin <login>
+```
+Then log in and use **Admin panel** (top right) to create the other accounts (role *member* or *admin*),
+reset a password, disable or delete an account. Everyone can change their own password in **My account**.
+Accounts are kept in `data/users.json` (passwords hashed with PBKDF2-SHA256, never in clear) and are never committed.
+Forgotten admin password: `python recorder/manage_users.py reset-password <login>`.
+By default the website only answers the computer it runs on. Before opening it to the internet (Cloudflare Tunnel),
+set `WEB_SECURE_COOKIES=1` and `WEB_TRUST_PROXY=1` in `.env`.
 
 Check what was recorded:
 ```

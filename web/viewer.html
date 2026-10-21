@@ -1416,7 +1416,7 @@ function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.cli
 const m = R.meta;
 // Opened from the replay website: link back to this server's match list
 const ON_SITE = location.protocol.startsWith('http') && location.pathname.startsWith('/replay/');
-if (ON_SITE) { const b = $('backlink'); b.href = '/#' + encodeURIComponent(m.server); b.style.display = ''; $('hoflink').style.display = ''; }
+if (ON_SITE) { const b = $('backlink'); b.href = '/#' + encodeURIComponent(m.server); b.style.display = ''; $('hoflink').style.display = ''; const sc = document.createElement('script'); sc.src = '/auth.js'; document.body.appendChild(sc); }
 $('title').textContent = `${m.map_name} · ${m.game_mode ? m.game_mode[0].toUpperCase() + m.game_mode.slice(1) : ''}`;
 $('subtitle').textContent = `${m.server} · ${new Date(m.start_utc).toLocaleString()}`;
 if (m.score) { $('sc-us').textContent = m.score.allies; $('sc-nva').textContent = m.score.axis; }

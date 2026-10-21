@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin panel · HLL</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root { --bg: #0f1210; --panel: #171b18; --panel-2: #1e2420; --line: #2c342e; --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c; --accent: #d9b44a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  .nav { display: flex; gap: 4px; }
+  .nav a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 650; font-size: 15px; color: var(--muted); letter-spacing: .02em; }
+  .nav a:hover { color: var(--text); background: var(--panel-2); }
+  main { max-width: 1000px; margin: 0 auto; padding: 22px 20px 40px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 22px 0 10px; }
+  h2:first-child { margin-top: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  label { display: grid; gap: 4px; color: var(--muted); font-size: 12.5px; }
+  input, select { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; font: inherit; }
+  button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  button:hover { border-color: #46524a; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+  button.danger:hover { border-color: #ff5a4f; color: #ffb4ae; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid #222a24; vertical-align: middle; }
+  td.acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 9px; padding: 1px 7px; color: var(--muted); }
+  .tag.off { color: #ffb4ae; border-color: rgba(255,90,79,.4); }
+  .msg { border-radius: 7px; padding: 8px 10px; font-size: 13px; display: none; margin-bottom: 10px; }
+  .msg.err { display: block; background: rgba(255,90,79,.12); border: 1px solid rgba(255,90,79,.4); color: #ffb4ae; }
+  .msg.ok { display: block; background: rgba(62,207,110,.12); border: 1px solid rgba(62,207,110,.4); color: #9fe2a6; }
+  .note { color: var(--faint); font-size: 12px; margin-top: 8px; }
+  .faint { color: var(--faint); }
+</style>
+</head>
+<body>
+<header><nav class="nav"><a href="/">HLL Match Replays</a><a href="/hof">HLL Hall of fame</a><a href="/maps">HLL Maps</a></nav></header>
+<main>
+  <div class="msg" id="msg"></div>
+  <h2>New account</h2>
+  <form class="card" id="newf">
+    <div class="row">
+      <label>Login <input id="nu" required pattern="[A-Za-z0-9._\-]{3,32}" placeholder="e.g. smith.j"></label>
+      <label>Password <input id="np" type="password" required autocomplete="new-password"></label>
+      <label>Role <select id="nr"><option value="member">Member: sees the site</option><option value="admin">Admin: everything + this panel</option></select></label>
+      <button class="primary" type="submit">Create the account</button>
+    </div>
+    <div class="note">Login: 3 to 32 letters, digits, dot, dash or underscore. Password: at least 10 characters with upper case and lower case letters and a digit. Give the password to the person privately; they can change it in "My account".</div>
+  </form>
+  <h2>Accounts</h2>
+  <div class="card" style="padding:4px 8px"><table><thead><tr><th>Login</th><th>Role</th><th>Status</th><th>Last login</th><th>Created</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+</main>
+<script src="/auth.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = s => s ? new Date(s * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '–';
+const msg = (cls, text) => { const m = $('msg'); m.className = 'msg ' + cls; m.textContent = text; window.scrollTo({ top: 0, behavior: 'smooth' }); };
+let ME = null;
+async function call(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Not done.');
+  return d;
+}
+async function load() {
+  if (!ME) ME = await (await fetch('/api/me')).json();
+  const r = await fetch('/api/admin/users'); if (!r.ok) { msg('err', 'Admins only.'); return; }
+  const d = await r.json();
+  $('list').innerHTML = d.users.map(u => `<tr data-u="${esc(u.username)}">
+    <td><b>${esc(u.username)}</b>${u.username === ME.username ? ' <span class="faint">(you)</span>' : ''}</td>
+    <td><select class="role" ${u.username === ME.username ? 'disabled' : ''}>${d.roles.map(r2 => `<option ${r2 === u.role ? 'selected' : ''}>${r2}</option>`).join('')}</select></td>
+    <td><span class="tag ${u.disabled ? 'off' : ''}">${u.disabled ? 'disabled' : 'active'}</span></td>
+    <td>${when(u.last_login)}</td><td>${when(u.created)}${u.created_by ? ` <span class="faint">by ${esc(u.created_by)}</span>` : ''}</td>
+    <td class="acts"><button class="pw">New password</button>${u.username === ME.username ? '' : `<button class="dis">${u.disabled ? 'Enable' : 'Disable'}</button><button class="del danger">Delete</button>`}</td></tr>`).join('');
+  $('list').querySelectorAll('tr[data-u]').forEach(tr => {
+    const u = tr.dataset.u, base = '/api/admin/users/' + encodeURIComponent(u);
+    const run = async (f, ok) => { try { await f(); msg('ok', ok); load(); } catch (e) { msg('err', e.message); load(); } };
+    tr.querySelector('.role').onchange = e => run(() => call(base, { role: e.target.value }), `${u} is now ${e.target.value}.`);
+    tr.querySelector('.pw').onclick = () => { const p = prompt(`New password for ${u} (10+ characters, upper and lower case, a digit):`); if (p) run(() => call(base, { password: p }), `New password saved for ${u}. Their open sessions were closed.`); };
+    const dis = tr.querySelector('.dis'); if (dis) dis.onclick = () => run(() => call(base, { disabled: dis.textContent === 'Disable' }), `${u} ${dis.textContent === 'Disable' ? 'can no longer log in' : 'can log in again'}.`);
+    const del = tr.querySelector('.del'); if (del) del.onclick = () => { if (confirm(`Delete the account ${u}? This cannot be undone.`)) run(() => call(base + '/delete'), `${u} deleted.`); };
+  });
+}
+$('newf').onsubmit = async e => {
+  e.preventDefault();
+  try { await call('/api/admin/users', { username: $('nu').value.trim(), password: $('np').value, role: $('nr').value });
+    msg('ok', `Account ${$('nu').value.trim()} created.`); e.target.reset(); load(); }
+  catch (er) { msg('err', er.message); }
+};
+load();
+</script>
+</body>
+</html>

@@ -10,12 +10,15 @@ Pages:
   /hof                      HLL Hall of fame: stats over every recorded match
 
 It only reads the files in data/; it never talks to CRCON or the game servers.
-There are no accounts yet: by default it only answers this computer (127.0.0.1).
-Do not open it to the internet before the login is added.
+Every page needs a login. Accounts are made in the admin panel (/admin); the first
+admin is created in the terminal:  python recorder/manage_users.py create-admin <login>
+By default the website only answers this computer (127.0.0.1).
 
 Settings (.env, all optional):
   WEB_HOST=127.0.0.1   WEB_PORT=8080
   SERVER_NAME_VN1=7Cav Vietnam #1     (display name of each server)
+  WEB_SECURE_COOKIES=1                (set it once the site is served over https)
+  WEB_TRUST_PROXY=1                   (behind Cloudflare: read the visitor's address from CF-Connecting-IP)
 """
 
 import json
@@ -33,6 +36,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE / "tools"))
 
 from hllrec.config import _read_env_file  # noqa: E402
+from hllrec.auth import Auth, AuthError, ROLES, check_password  # noqa: E402
 import build_replay  # noqa: E402
 import build_tacmap  # noqa: E402
 import hof  # noqa: E402
@@ -44,6 +48,12 @@ DATA = DATA if DATA.is_absolute() else ROOT / DATA
 CACHE = ROOT / "data" / "replays"
 INDEX = ROOT / "web" / "index.html"
 HOF_PAGE = ROOT / "web" / "hof.html"
+WEB = ROOT / "web"
+AUTH = Auth(ROOT / "data")
+COOKIE = "hll_session"
+SECURE = ENV.get("WEB_SECURE_COOKIES") == "1"
+TRUST_PROXY = ENV.get("WEB_TRUST_PROXY") == "1"
+PUBLIC = {("favicon.ico",), ("login",), ("auth.js",)}
 _lock = threading.Lock()
 FAVICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#d9b44a"/></svg>'
 
@@ -163,7 +173,12 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "hll-match-recorder"
 
     def log_message(self, fmt, *args):
-        log.info("%s %s", self.address_string(), fmt % args)
+        log.info("%s %s", self.ip(), fmt % args)
+
+    def ip(self) -> str:
+        if TRUST_PROXY and self.headers.get("CF-Connecting-IP"):
+            return self.headers["CF-Connecting-IP"]
+        return self.client_address[0]
 
     def send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
         self.send_response(code)
@@ -171,25 +186,89 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "same-origin")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
-    def json(self, data, code=200):
-        self.send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+    def json(self, data, code=200, extra=None):
+        self.send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", extra)
 
     def not_found(self):
         self.send(404, b"Not found", "text/plain; charset=utf-8")
 
+    def page(self, name: str):
+        return self.send(200, (WEB / name).read_bytes(), "text/html; charset=utf-8")
+
+    # ---- sessions ---------------------------------------------------------------
+    def token(self) -> str | None:
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == COOKIE:
+                return v
+        return None
+
+    def user(self):
+        return AUTH.user_for(self.token())
+
+    def cookie(self, token: str, max_age: int) -> str:
+        return f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}" + ("; Secure" if SECURE else "")
+
+    def same_origin(self) -> bool:
+        """POST requests must come from this site's own pages (no cross-site forms)."""
+        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        host = self.headers.get("Host") or ""
+        return bool(host) and urlparse(origin).netloc == host
+
+    def body(self) -> bytes:
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 20000:
+            raise ValueError("too big")
+        return self.rfile.read(n)
+
+    def need_login(self, parts):
+        if parts and parts[0] == "api":
+            return self.json({"error": "Log in first."}, 401)
+        nxt = quote(self.path, safe="/?=&")
+        return self.send(302, b"", "text/plain", {"Location": "/login?next=" + nxt})
+
+    # ---- GET ---------------------------------------------------------------------
     def do_GET(self):
         url = urlparse(self.path)
         parts = [unquote(p) for p in url.path.strip("/").split("/") if p]
         try:
-            if not parts:
-                return self.send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+            if tuple(parts) not in PUBLIC:
+                me = self.user()
+                if not me:
+                    return self.need_login(parts)
+            else:
+                me = self.user()
             if parts == ["favicon.ico"]:
                 return self.send(200, FAVICON, "image/svg+xml")
+            if parts == ["auth.js"]:
+                return self.send(200, (WEB / "auth.js").read_bytes(), "text/javascript; charset=utf-8")
+            if parts == ["login"]:
+                if me:
+                    return self.send(302, b"", "text/plain", {"Location": "/"})
+                html = (WEB / "login.html").read_text(encoding="utf-8")
+                html = html.replace("/*__NOUSERS__*/false", "false" if AUTH.has_users() else "true")
+                return self.send(200, html.encode("utf-8"), "text/html; charset=utf-8")
+            if parts == ["api", "me"]:
+                return self.json(me)
+            if parts == ["account"]:
+                return self.page("account.html")
+            if parts == ["admin"]:
+                if me["role"] != "admin":
+                    return self.send(403, b"Admins only", "text/plain; charset=utf-8")
+                return self.page("admin.html")
+            if parts == ["api", "admin", "users"]:
+                if me["role"] != "admin":
+                    return self.json({"error": "Admins only."}, 403)
+                return self.json({"users": AUTH.list_users(), "roles": ROLES})
+            if not parts:
+                return self.send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
             if parts == ["api", "servers"]:
                 return self.json(server_list())
             if len(parts) == 3 and parts[:2] == ["api", "matches"]:
@@ -225,6 +304,68 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("Error on %s", self.path)
             self.send(500, b"Server error, see the terminal", "text/plain; charset=utf-8")
 
+    # ---- POST: login, logout, own password, admin panel ----------------------------
+    def do_POST(self):
+        parts = [unquote(p) for p in urlparse(self.path).path.strip("/").split("/") if p]
+        try:
+            if not self.same_origin():
+                return self.json({"error": "Refused (request from another site)."}, 403)
+            raw = self.body()
+            if parts == ["login"]:
+                form = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
+                nxt = form.get("next") or "/"
+                if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:
+                    nxt = "/"
+                try:
+                    token = AUTH.login(form.get("username", "").strip(), form.get("password", ""), self.ip())
+                except AuthError as e:
+                    log.warning("Failed login for '%s' from %s", form.get("username", "")[:40], self.ip())
+                    return self.send(303, b"", "text/plain", {"Location": "/login?error=" + quote(str(e)) + "&next=" + quote(nxt)})
+                log.info("Login: %s from %s", form.get("username"), self.ip())
+                return self.send(303, b"", "text/plain", {"Location": nxt, "Set-Cookie": self.cookie(token, 14 * 86400)})
+            me = self.user()
+            if not me:
+                return self.json({"error": "Log in first."}, 401)
+            if parts == ["logout"]:
+                AUTH.logout(self.token())
+                return self.json({"ok": True}, extra={"Set-Cookie": self.cookie("", 0)})
+            data = json.loads(raw or b"{}")
+            if parts == ["api", "account", "password"]:
+                if not check_password(data.get("current", ""), AUTH.users[me["username"]]["pw"]):
+                    return self.json({"error": "Your current password is wrong."}, 400)
+                AUTH.update(me["username"], password=data.get("new", ""))
+                token = AUTH.login(me["username"], data.get("new", ""), self.ip())   # stay logged in on this browser
+                return self.json({"ok": True}, extra={"Set-Cookie": self.cookie(token, 14 * 86400)})
+            if parts[:3] == ["api", "admin", "users"]:
+                if me["role"] != "admin":
+                    return self.json({"error": "Admins only."}, 403)
+                if len(parts) == 3:
+                    AUTH.create(data.get("username", "").strip(), data.get("password", ""), data.get("role", "member"), by=me["username"])
+                    log.info("Admin %s created account %s (%s)", me["username"], data.get("username"), data.get("role"))
+                    return self.json({"ok": True})
+                name = parts[3]
+                if len(parts) == 5 and parts[4] == "delete":
+                    if name == me["username"]:
+                        return self.json({"error": "You cannot delete your own account."}, 400)
+                    AUTH.delete(name)
+                    log.info("Admin %s deleted account %s", me["username"], name)
+                    return self.json({"ok": True})
+                if name == me["username"] and (data.get("disabled") or data.get("role") not in (None, "admin")):
+                    return self.json({"error": "You cannot disable or demote your own account."}, 400)
+                AUTH.update(name, role=data.get("role"), disabled=data.get("disabled"), password=data.get("password"))
+                log.info("Admin %s changed account %s", me["username"], name)
+                return self.json({"ok": True})
+            return self.not_found()
+        except AuthError as e:
+            return self.json({"error": str(e)}, 400)
+        except (ValueError, json.JSONDecodeError):
+            return self.json({"error": "Bad request."}, 400)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            log.exception("Error on POST %s", self.path)
+            self.json({"error": "Server error, see the terminal."}, 500)
+
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-7s [%(name)s] %(message)s",
@@ -233,6 +374,8 @@ def main() -> None:
     httpd = ThreadingHTTPServer((host, port), Handler)
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
     log.info("Replay website on http://%s:%d  (Ctrl+C to stop)  matches from %s", shown, port, DATA)
+    if not AUTH.has_users():
+        log.warning("No account yet: create the first admin with  python recorder/manage_users.py create-admin <login>")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

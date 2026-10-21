@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · HLL</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root { --bg: #0f1210; --panel: #171b18; --panel-2: #1e2420; --line: #2c342e; --text: #e6e8e3; --muted: #9aa39b; --faint: #6b746c; --accent: #d9b44a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: grid; place-items: center; padding: 16px; }
+  form { width: 100%; max-width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px 22px; display: grid; gap: 12px; }
+  h1 { margin: 0 0 4px; font-size: 18px; letter-spacing: .02em; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+  label { display: grid; gap: 4px; color: var(--muted); font-size: 12.5px; }
+  input { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; font: inherit; font-size: 14px; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  button { background: var(--accent); color: #111; border: 0; border-radius: 7px; padding: 10px; font: inherit; font-weight: 700; cursor: pointer; margin-top: 4px; }
+  .err { background: rgba(255,90,79,.12); border: 1px solid rgba(255,90,79,.4); color: #ffb4ae; border-radius: 7px; padding: 8px 10px; font-size: 13px; display: none; }
+  .note { color: var(--faint); font-size: 12px; }
+  code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; color: var(--text); }
+</style>
+</head>
+<body>
+<form method="post" action="/login" autocomplete="on">
+  <h1>HLL Match Replays</h1>
+  <div class="sub">Log in to see the replays, the Hall of fame and the maps.</div>
+  <div class="err" id="err"></div>
+  <label>Login <input name="username" autocomplete="username" required autofocus></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <input type="hidden" name="next" id="next" value="/">
+  <button type="submit">Log in</button>
+  <div class="note" id="note">Accounts are created by an admin.</div>
+</form>
+<script>
+const q = new URLSearchParams(location.search);
+const nxt = q.get('next'); if (nxt && nxt.startsWith('/') && !nxt.startsWith('//')) document.getElementById('next').value = nxt;
+if (q.get('error')) { const e = document.getElementById('err'); e.textContent = q.get('error'); e.style.display = 'block'; }
+if (/*__NOUSERS__*/false) document.getElementById('note').innerHTML = 'No account exists yet. On the computer running the website, create the first admin with:<br><code>python recorder/manage_users.py create-admin &lt;login&gt;</code>';
+</script>
+</body>
+</html>
