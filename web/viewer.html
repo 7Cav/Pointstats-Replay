@@ -413,6 +413,33 @@ tracks.forEach(tr => tr.sort((a, b) => a[0] - b[0]));
 // the deploy menu: not a real state, so it is dropped (a player who stays unassigned keeps it)
 const FIRST_SEEN = P.map((_, i) => Math.min(units[i].length ? units[i][0][0] : Infinity, tracks[i].length ? tracks[i][0][0] : Infinity));
 units.forEach((us, i) => { units[i] = us.filter((u, k) => !(u[2] === 'unassigned' && us[k + 1] && us[k + 1][0] - u[0] < 20 && us[k + 1][1] === u[1])); });
+// Team switch: the game keeps reporting the old position (his own HQ) until he spawns with the new team,
+// so the old position stops being valid at the switch: no dot left behind, no ride across the map.
+units.forEach((us, i) => { let prev = null;
+  for (const u of us) { if (u[1] && prev && u[1] !== prev) tracks[i].push([u[0] - 0.01, NaN, NaN, NaN]); if (u[1]) prev = u[1]; } });
+// Impossible jumps (faster than 90 m/s, a helicopter tops at ~70): a break, never a move across the map.
+// which way each team's HQ is, along the map's long axis (-1 / +1), from us_side in maps.json
+function unitSideSign(team) { const us = /left to right|bottom to top/.test(MAPD.us_side || '') ? -1 : 1; return team === 'allies' ? us : -us; }
+const FIRST_T = R.frames.length ? R.frames[0].t : 0;
+const ALONG_Y = /top|bottom/.test(MAPD.us_side || '');
+tracks.forEach((tr, i) => {
+  tr.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  for (let q of tr) { const a = out[out.length - 1];
+    // first snapshot of a match: the game still gives the team of the previous match while the player
+    // already sits at the other team's HQ (map change): not a real position
+    if (q[0] <= FIRST_T + 1 && !isNaN(q[1])) { const u = units[i][0], v = ALONG_Y ? q[2] : q[1];
+      if (u && Math.abs(v) > 0.85 * E && Math.sign(v) !== Math.sign(unitSideSign(u[1]))) q = [q[0], NaN, NaN, NaN]; }
+    if (a && !isNaN(a[1]) && !isNaN(q[1])) {
+      const d = Math.hypot(q[1] - a[1], q[2] - a[2]) / 100, dt = q[0] - a[0];
+      // a position frozen for a long time and then far away: he was in the deploy screen
+      // (map loading, team switch, redeploy), not standing there
+      if (dt > 20 && d > 200) out.push([a[0] + 3, NaN, NaN, NaN]);
+      else if (d / Math.max(0.5, Math.min(dt, 7)) > 90) out.push([q[0] - 0.01, NaN, NaN, NaN]);
+    }
+    out.push(q); }
+  tracks[i] = out;
+});
 const T0 = R.frames.length ? R.frames[0].t : 0;
 const T1 = Math.max(R.frames.length ? R.frames[R.frames.length - 1].t : 0, T0 + 1);
 
@@ -533,6 +560,12 @@ function getSites() {
     c.end = c.destroyed ? c.destroyed.t : c.kind === 'boat' ? c.t1 + 60 : (T1 - c.t1 > 600 ? c.t1 + 300 : T1);   // a boat drives away
     SITES.push(c);
   }
+  // an HQ is on its own team's side: an HQ of one team on the other side comes from players switching team
+  const along = c => (MAPD.us_side || '').match(/top|bottom/) ? c.y : c.x;
+  const side = {};
+  for (const c of SITES) if (c.kind === 'HQ') side[c.team] = (side[c.team] || 0) + along(c) * c.n;
+  SITES = SITES.filter(c => { const ok = c.kind !== 'HQ' || !side[c.team] || Math.sign(along(c)) === Math.sign(side[c.team]) || Math.abs(along(c)) < 0.5 * E;
+    if (!ok) for (const s2 of c.sp) s2.site = null; return ok; });
   return SITES;
 }
 const kills = R.events.filter(e => (e.a === 'KILL' || e.a === 'TEAM KILL') && e.k != null && e.v != null);
