@@ -529,36 +529,93 @@ function getSites() {
   const near = (i, x, y, ta, tb, dmax) => { const tr = tracks[i]; for (let k = Math.max(0, bisect(tr, ta)); k < tr.length && tr[k][0] <= tb; k++) { const q = tr[k];
     if (!isNaN(q[1]) && Math.hypot(q[1] - x, q[2] - y) <= dmax) return q[0]; } return null; };
   const LEAD = new Set(['squadleader', 'tankcommander', 'spotter']);
-  SITES = [];
+  // ---- game rules used to clean up the guesses (HLL:V)
+  const SPACING = 20000;                 // garrisons are at least 200 m apart
+  const CAP = { allies: 8, axis: 17 };   // at once: US 8 garrisons · NVA 5 garrisons + 12 tunnels
+  const UNUSED = 300;                    // without proof of destruction, hidden 5 min after its last spawn
+  // ---- 1. what each point is
+  let cs = [];
   for (const c of list) {
     c.sp.sort((a, b) => a.t - b.t);
     c.n = c.sp.length; c.t0 = c.sp[0].t; c.t1 = c.sp[c.n - 1].t;
     c.squads = new Set(c.sp.map(s2 => s2.squad).filter(isSq));
-    const anyone = c.sp.some(s2 => !isSq(s2.squad) || s2.role === 'armycommander');
+    const per = {}; for (const s2 of c.sp) { const k = isSq(s2.squad) && s2.role !== 'armycommander' ? s2.squad : '*'; per[k] = (per[k] || 0) + 1; }
+    const top = Object.entries(per).filter(([k]) => k !== '*').sort((a, b) => b[1] - a[1])[0];
+    c.owner = top ? top[0] : null;                       // the squad that used it most
+    const others = c.n - (top ? top[1] : 0);             // spawns by other squads, unassigned players or the commander
     const early = MATCH_START_T != null && c.t0 < MATCH_START_T + 90;
-    // patch 1.7: a stopped boat (driver out) is a spawn point for the whole team
-    c.kind = edge(c.x, c.y) || early ? 'HQ' : isWater(c.x, c.y) ? 'boat' : (c.squads.size >= 2 || anyone) ? 'garrison' : 'outpost';
+    // patch 1.7: a stopped boat (driver out) is a spawn point for the whole team.
+    // Garrison: real use by others than one squad (2+ spawns and 15%+, or 3+ squads); one stray spawn from
+    // another squad is a player who just changed squad, so the point stays an outpost.
+    c.kind = edge(c.x, c.y) || early ? 'HQ' : isWater(c.x, c.y) ? 'boat'
+      : ((others >= 2 && others / c.n >= 0.15) || c.squads.size >= 3) ? 'garrison' : 'outpost';
     if (c.n < 2 && c.kind !== 'HQ') continue;
+    c.endCap = T1;
+    cs.push(c);
+  }
+  // ---- 2. one HQ = several spawn spots close together: merged
+  for (let a = 0; a < cs.length; a++) for (let b = cs.length - 1; b > a; b--) {
+    const A = cs[a], B = cs[b];
+    if (A.kind !== 'HQ' || B.kind !== 'HQ' || A.team !== B.team || Math.hypot(A.x - B.x, A.y - B.y) > 15000) continue;
+    A.sp = A.sp.concat(B.sp).sort((x, y) => x.t - y.t); A.n = A.sp.length; A.t0 = A.sp[0].t; A.t1 = A.sp[A.n - 1].t;
+    A.x = A.sp.reduce((v, s2) => v + s2.x, 0) / A.n; A.y = A.sp.reduce((v, s2) => v + s2.y, 0) / A.n; B.sp.forEach(s2 => A.squads.add(s2.squad)); cs.splice(b, 1);
+  }
+  // ---- 3. garrisons 200 m apart. Two points used by several squads at the same time closer than that:
+  //   - under 60 m: the same garrison (players spawn around it): merged
+  //   - otherwise the weaker one is something else: NVA = a tunnel; US = another spawn point (a parked truck?)
+  //   - used one after the other: the first one was gone when the second one was built
+  const conc = (a, c) => c.sp.filter(s2 => a.sp.some(s3 => Math.abs(s3.t - s2.t) < 120)).length;
+  const G = cs.filter(c => c.kind === 'garrison').sort((a, b) => b.n - a.n), kept = [];
+  for (const c of G) {
+    let to = null;
+    for (const a of kept) {
+      if (a.team !== c.team || Math.hypot(a.x - c.x, a.y - c.y) >= SPACING) continue;
+      if (conc(a, c) >= 3 || (c.t0 < a.t1 && a.t0 < c.t1)) { to = a; break; }
+      if (a.t1 <= c.t0) a.endCap = Math.min(a.endCap, c.t0); else c.endCap = Math.min(c.endCap, a.t0);
+    }
+    if (!to) { kept.push(c); continue; }
+    if (Math.hypot(to.x - c.x, to.y - c.y) < 6000 && conc(to, c) >= 3) {   // same garrison
+      to.sp = to.sp.concat(c.sp).sort((x, y) => x.t - y.t); to.n = to.sp.length; to.t0 = to.sp[0].t; to.t1 = to.sp[to.n - 1].t;
+      c.squads.forEach(q => to.squads.add(q)); c.kind = 'merged';
+    } else c.kind = conc(to, c) >= 3 ? (c.team === 'axis' ? 'tunnel' : 'other') : 'outpost';
+  }
+  cs = cs.filter(c => c.kind !== 'merged');
+  // ---- 4. one outpost per squad: a new outpost of the same squad replaces the previous one
+  const byOwner = {};
+  for (const c of cs) if (c.kind === 'outpost' && c.owner) (byOwner[c.team + '|' + c.owner] = byOwner[c.team + '|' + c.owner] || []).push(c);
+  for (const l of Object.values(byOwner)) { l.sort((a, b) => a.t0 - b.t0);
+    for (let k = 1; k < l.length; k++) if (l[k - 1].t1 <= l[k].t0) l[k - 1].endCap = Math.min(l[k - 1].endCap, l[k].t0); }
+  // ---- 5. who placed it, was it destroyed, until when it is shown
+  SITES = [];
+  for (const c of cs) {
     for (const s2 of c.sp) s2.site = c;
-    c.label = c.kind === 'HQ' ? 'HQ' : c.kind === 'boat' ? 'Boat spawn' : c.kind === 'outpost' ? 'Outpost' : c.team === 'axis' ? 'Garrison / tunnel' : 'Garrison';
+    c.label = { HQ: 'HQ', boat: 'Boat spawn', outpost: 'Outpost', tunnel: 'Tunnel', other: 'Spawn point (truck?)' }[c.kind] || (c.team === 'axis' ? 'Garrison / tunnel' : 'Garrison');
     if (c.kind !== 'HQ' && c.kind !== 'boat') {
       // placed (est.): a leader of that team standing there in the 3 minutes before the first spawn
       let best = null;
       for (let i = 0; i < N; i++) { const u = unitAt(i, c.t0 - 5); if (!u || u[1] !== c.team || !LEAD.has(u[3])) continue;
-        if (c.kind === 'outpost' && c.squads.size === 1 && !c.squads.has(u[2])) continue;   // an outpost belongs to its squad
+        if (c.kind === 'outpost' && c.owner && u[2] !== c.owner) continue;   // an outpost belongs to its squad
         const when = near(i, c.x, c.y, c.t0 - 180, c.t0, 1500); if (when != null && (!best || when > best.t)) best = { i, t: when }; }
       c.placed = best;
       // destroyed (est.): never used again, and an enemy came within 15 m after its last spawn
-      if (c.t1 < T1 - 120) {
+      if (c.t1 < Math.min(T1 - 120, c.endCap)) {
         let who = null;
         for (let i = 0; i < N; i++) { const u = unitAt(i, c.t1 + 5); if (!u || !u[1] || u[1] === c.team) continue;
-          const when = near(i, c.x, c.y, c.t1, c.t1 + 600, 1500); if (when != null && (!who || when < who.t)) who = { i, t: when }; }
+          const when = near(i, c.x, c.y, c.t1, Math.min(c.t1 + 600, c.endCap), 1500); if (when != null && (!who || when < who.t)) who = { i, t: when }; }
         c.destroyed = who;
       }
     }
-    // on the map until destroyed; without proof, until 5 min after its last use when it stopped being used long before the end
-    c.end = c.destroyed ? c.destroyed.t : c.kind === 'boat' ? c.t1 + 60 : (T1 - c.t1 > 600 ? c.t1 + 300 : T1);   // a boat drives away
+    c.end = c.kind === 'HQ' ? T1 : c.destroyed ? c.destroyed.t : c.kind === 'boat' ? c.t1 + 60
+      : c.kind === 'outpost' ? Math.min(T1, c.t1 + UNUSED, c.endCap)   // replaced by the squad's next outpost
+      : Math.min(T1, c.t1 + UNUSED, Math.max(c.t1, c.endCap));
     SITES.push(c);
+  }
+  // ---- 6. never more garrisons at once than the game allows: the ones unused for the longest go first
+  for (const c of SITES.filter(c => c.kind === 'garrison').sort((a, b) => a.t0 - b.t0)) {
+    const live = SITES.filter(a => a !== c && a.kind === 'garrison' && a.team === c.team && a.t0 <= c.t0 && a.end > c.t0);
+    const lastUse = a => a.sp.filter(s2 => s2.t <= c.t0).pop().t;
+    live.sort((a, b) => lastUse(a) - lastUse(b));
+    for (let k = 0; k <= live.length - CAP[c.team] && k < live.length; k++) if (live[k].t1 <= c.t0) { live[k].end = c.t0; live[k].destroyed = null; }
   }
   // an HQ is on its own team's side: an HQ of one team on the other side comes from players switching team
   const along = c => (MAPD.us_side || '').match(/top|bottom/) ? c.y : c.x;
@@ -844,8 +901,9 @@ function drawSites(zoom) {
     if ((c.team === 'allies' && !opts.us) || (c.team === 'axis' && !opts.nva)) continue;
     const [x, y] = scr(c.x, c.y), side = c.team === 'allies' ? 'us' : 'nva';
     const dead = c.destroyed && t > c.destroyed.t, stale = !dead && t > c.t1 + 120;
-    const icon = c.kind === 'HQ' ? null : c.kind === 'boat' ? side + '-boat' : c.kind === 'outpost' ? side + '-outpost' : side + '-garrison';
-    const h = (c.kind === 'HQ' ? 15 : c.kind === 'boat' ? 16 : 21.5) * z, w = c.kind === 'HQ' ? 22 * z : c.kind === 'boat' ? 28 * z : 18 * z;
+    const icon = c.kind === 'HQ' ? null : c.kind === 'boat' ? side + '-boat' : c.kind === 'outpost' ? side + '-outpost' : c.kind === 'tunnel' ? 'tunnel' : c.kind === 'other' ? side + '-transport-truck' : side + '-garrison';
+    const wide = c.kind === 'boat' || c.kind === 'other';
+    const h = (c.kind === 'HQ' ? 15 : wide ? 16 : 21.5) * z, w = c.kind === 'HQ' ? 22 * z : wide ? 28 * z : 18 * z;
     ctx.globalAlpha = dead ? 0.55 : stale ? 0.5 : 1;
     badge(x, y, w, h, c.team, icon, 'HQ', { dashed: stale || dead, thin: c.kind === 'HQ' });
     if (dead) { ctx.strokeStyle = '#ff5a4f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x - w / 2, y - h / 2); ctx.lineTo(x + w / 2, y + h / 2); ctx.moveTo(x + w / 2, y - h / 2); ctx.lineTo(x - w / 2, y + h / 2); ctx.stroke(); }
@@ -861,7 +919,9 @@ function drawSites(zoom) {
       (c.placed ? `<br>placed by ${esc(P[c.placed.i].name)}? (stood there at ${fmt(c.placed.t)})` : '') +
       (dead ? `<br><span style="color:#ff9b94">destroyed ${fmt(c.destroyed.t)}? ${esc(P[c.destroyed.i].name)} reached it, never used again</span>` : stale ? `<br><span style="color:#9aa39b">not used for ${fmt(t - c.t1)}</span>` : '') +
       (c.kind === 'outpost' ? '<br><span style="color:#9aa39b">one squad only: outpost, or a garrison only that squad used</span>' : '') +
-      (c.kind === 'boat' ? '<br><span style="color:#9aa39b">players spawned on the water: a stopped boat (driver out)</span>' : '') });
+      (c.kind === 'boat' ? '<br><span style="color:#9aa39b">players spawned on the water: a stopped boat (driver out)</span>' : '') +
+      (c.kind === 'tunnel' ? '<br><span style="color:#9aa39b">used by several squads, too close to a garrison to be one: a tunnel</span>' : '') +
+      (c.kind === 'other' ? '<br><span style="color:#9aa39b">used by several squads, too close to a garrison to be one (200 m rule): a parked truck?</span>' : '') });
   }
 }
 // specialists earning support points (est. supply drops): the game logs no drop, but the scoreboard
@@ -1379,7 +1439,7 @@ const KD = P.map(() => '');
   for (let i = 0; i < N; i++) KD[i] = (kc[i] || dc[i]) ? `${kc[i]}/${dc[i]}` : ''; }
 
 const VEH_LABEL = { tank: 'tank', helicopter: 'helicopter', boat: 'boat', vehicle: 'vehicle' };
-const SPAWN_LABEL = { HQ: 'HQ', boat: 'boat (est.)', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', revive: 'revived where he fell (est.)', start: 'already in game when recording started' };
+const SPAWN_LABEL = { HQ: 'HQ', boat: 'boat (est.)', tunnel: 'tunnel (est.)', other: 'spawn point, a truck? (est.)', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', revive: 'revived where he fell (est.)', start: 'already in game when recording started' };
 const END_LABEL = { killed: '', left: 'left the server', redeploy: 'redeployed / switched', end: 'alive at the end' };
 function openPlayer(i) { selPlayer = i; selLife = null; follow = null; const L = buildLives()[i]; if (L.length) fitLife(mergeLives(L)); renderPlayer(); draw(); drawHist(); cardPlayer = i; renderLive(); if (!$('tab-card').hidden) renderPlayerCard(); }
 const mergeLives = lives => ({ pts: lives.flatMap(L => L.pts), kills: lives.flatMap(L => L.kills) });
@@ -2667,7 +2727,7 @@ function computeExtra() {
     if (L.spawn === 'start' || L.spawn === 'revive' || !L.team) return; const s0 = L.pts[0];
     if (pts.some(p => Math.hypot(p.x - s0[1], p.y - s0[2]) <= p.r)) return;   // spawned on the point itself
     const hit = L.pts.find(q => pts.some(p => Math.hypot(p.x - q[1], p.y - q[2]) <= p.r)); if (!hit) return;
-    const kind = { HQ: 'HQ', garrison: 'Garrison / tunnel', outpost: 'Outpost', boat: 'Boat', spawn: 'Other spawn' }[L.spawn] || 'Other spawn';   // US: garrison only
+    const kind = { HQ: 'HQ', garrison: 'Garrison / tunnel', tunnel: 'Garrison / tunnel', outpost: 'Outpost', boat: 'Boat', spawn: 'Other spawn' }[L.spawn] || 'Other spawn';   // US: garrison only
     const key = L.team + '|' + kind; (X.travel[key] = X.travel[key] || []).push(hit[0] - L.t0);
   });
   // ---- leaving, rage quits, team switches
