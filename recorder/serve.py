@@ -284,7 +284,7 @@ def clean_saved_map(data: dict) -> dict:
         raise AuthError("Too many drawings to save.")
     active = [int(a) for a in active]
     owner = [o if o in ("U", "A", "N") else "N" for o in owner]
-    return {"name": name, "map": map_id, "active": active, "owner": owner, "shapes": shapes}
+    return {"name": name, "map": map_id, "active": active, "owner": owner, "all": bool(data.get("all")), "shapes": shapes}
 
 
 def saved_summary(m: dict) -> dict:

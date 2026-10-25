@@ -75,6 +75,7 @@
   .cand:hover { background: var(--panel-2); color: var(--text); }
   .cand.on { color: var(--text); font-weight: 600; }
   .cand input { margin: 0; accent-color: var(--accent); }
+  .cand.none i { color: var(--faint); }
   .toggles label { display: flex; gap: 7px; align-items: center; padding: 2px 0; color: var(--muted); cursor: pointer; }
   .hint { color: var(--faint); font-size: 12px; margin-top: 10px; }
   .note { color: var(--muted); font-size: 12px; background: #1d221e; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; margin-top: 8px; }
@@ -119,6 +120,7 @@
   <div class="row" style="margin-top:6px">
     <button id="startPos">Match start (2–2)</button>
     <button id="randomize">Random layout</button>
+    <button id="noneAll" title="No strongpoint picked in any sector">No strongpoint</button>
   </div>
 
   <h2>Sectors &amp; active strongpoints</h2>
@@ -129,7 +131,8 @@
     <label><input type="checkbox" id="tTint" checked> Sector colours</label>
     <label><input type="checkbox" id="tNames" checked> Strongpoint names</label>
     <label><input type="checkbox" id="tCircles" checked> Capture circles</label>
-    <label><input type="checkbox" id="tOthers"> Other possible strongpoints</label>
+    <label title="Every strongpoint of every sector, drawn like the active ones (no need to pick one per sector)"><input type="checkbox" id="tAll"> All strongpoints, all active</label>
+    <label title="The strongpoints that are not picked, as dashed circles"><input type="checkbox" id="tOthers"> Other possible strongpoints (dashed)</label>
     <label><input type="checkbox" id="tBounds"> Sector lines</label>
   </div>
 
@@ -293,8 +296,9 @@ function draw(c, W, H, forExport) {
 
   gridLabels(c, W2S, ppc, M.grid_baked ? M.world : { x0: -100000, x1: 100000, ytop: 100000, ybot: -100000 });
 
+  const allSp = $('tAll').checked;
   // other possible strongpoints (faint)
-  if ($('tOthers').checked) M.sectors.forEach((s, si) => s.strongpoints.forEach((p, k) => {
+  if ($('tOthers').checked && !allSp) M.sectors.forEach((s, si) => s.strongpoints.forEach((p, k) => {
     if (k === st.active[si]) return;
     const [x, y] = W2S(p.x, p.y), r = p.r * ppc;
     c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]);
@@ -302,9 +306,9 @@ function draw(c, W, H, forExport) {
     if ($('tNames').checked) label(c, x, y - r * 0.15, p.name, null, 'rgba(255,255,255,.65)', z * 0.85, true);
   }));
 
-  // active strongpoints
-  M.sectors.forEach((s, si) => {
-    const p = s.strongpoints[st.active[si]]; if (!p) return;
+  // active strongpoints (or every strongpoint with "All strongpoints, all active")
+  M.sectors.forEach((s, si) => (allSp ? s.strongpoints : [s.strongpoints[st.active[si]]]).forEach(p => {
+    if (!p) return;
     const [x, y] = W2S(p.x, p.y), r = p.r * ppc, state = sectorState(si);
     if ($('tCircles').checked) {
       // locked points (can't be captured right now) are shown too, a little lighter
@@ -317,7 +321,7 @@ function draw(c, W, H, forExport) {
     c.fillStyle = ownerColor(st.owner[si]);
     c.beginPath(); c.moveTo(x - 6 * z, y - 3 * z); c.lineTo(x, y + 3 * z); c.lineTo(x + 6 * z, y - 3 * z); c.lineTo(x + 6 * z, y - 0.5 * z); c.lineTo(x, y + 5.5 * z); c.lineTo(x - 6 * z, y - 0.5 * z); c.closePath(); c.fill();
     if ($('tNames').checked) label(c, x, y - Math.max(r * 0.25, 16 * z), p.name, state, ownerColor(st.owner[si]), z, false);
-  });
+  }));
 
   if ($('tDraw').checked) { for (const sh of shapes()) drawShape(c, sh); if (cur) drawShape(c, cur); }
 }
@@ -377,6 +381,7 @@ function panel() {
         <button class="${o === 'U' ? 'on us' : ''}" data-o="U">US</button><button class="${o === 'N' ? 'on neu' : ''}" data-o="N">–</button><button class="${o === 'A' ? 'on nva' : ''}" data-o="A">NVA</button>
       </span></div>
       ${s.strongpoints.map((p, j) => `<label class="cand ${st.active[si] === j ? 'on' : ''}"><input type="radio" name="s${si}" data-si="${si}" data-j="${j}" ${st.active[si] === j ? 'checked' : ''}>${esc(p.name)}</label>`).join('')}
+      <label class="cand none ${st.active[si] < 0 ? 'on' : ''}"><input type="radio" name="s${si}" data-si="${si}" data-j="-1" ${st.active[si] < 0 ? 'checked' : ''}><i>None</i></label>
     </div>`;
   }).join('');
   $('sectors').querySelectorAll('.owner button').forEach(b => b.onclick = () => { st.owner[+b.parentNode.dataset.si] = b.dataset.o; panel(); render(); });
@@ -436,7 +441,7 @@ window.addEventListener('mousemove', e => {
   let html = grid ? `<b>${grid}</b>` : '';
   const iconHover = $('tDraw').checked && shapes().slice().reverse().find(sh => { const b = sh.t === 'icon' && iconBox(sh); return b && mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h; });
   if (iconHover) html += ` · ${esc(ICONS[iconHover.id].label)}`;
-  else if (h && h.p) html += ` · ${esc(h.p.name)}${h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
+  else if (h && h.p) html += ` · ${esc(h.p.name)}${$('tAll').checked ? '' : h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
   else if (h) html += ` · sector ${usOrder(M).indexOf(h.si) + 1} — click to change owner`;
   tip.innerHTML = html; tip.style.display = html ? 'block' : 'none'; tip.style.left = (mx + 14) + 'px'; tip.style.top = (my + 12) + 'px';
 });
@@ -460,6 +465,9 @@ $('usGain').onclick = () => gain('U'); $('nvaGain').onclick = () => gain('A');
 $('startPos').onclick = () => { setScore(2, 2); panel(); render(); };
 $('randomize').onclick = () => { st.active = M.sectors.map(s => Math.floor(Math.random() * s.strongpoints.length)); panel(); render(); };
 ['tTint', 'tNames', 'tCircles', 'tOthers', 'tBounds', 'tDraw'].forEach(id => $(id).onchange = render);
+$('tAll').onchange = () => { try { localStorage.setItem('hll-maps-allsp', $('tAll').checked ? '1' : '0'); } catch {} render(); };
+try { $('tAll').checked = localStorage.getItem('hll-maps-allsp') === '1'; } catch {}
+$('noneAll').onclick = () => { st.active = M.sectors.map(() => -1); panel(); render(); };
 $('png').onclick = () => {
   // export the whole map at the image's native resolution
   const W = img.naturalWidth, H = img.naturalHeight, saved = { ...view };
@@ -666,7 +674,7 @@ window.addEventListener('keydown', e => {
 });
 
 // ---------- shareable state in the URL ----------
-function stateHash() { return `#map=${st.map}&sp=${st.active.join('')}&own=${st.owner.join('')}`; }
+function stateHash() { return `#map=${st.map}&sp=${st.active.map(a => a < 0 ? 'x' : a).join('')}&own=${st.owner.join('')}${$('tAll').checked ? '&all=1' : ''}`; }
 // Some previews (sandboxed frames) refuse history changes: then the state simply isn't kept in the address
 let canSetHash = true;
 function saveHash() {
@@ -676,7 +684,8 @@ function saveHash() {
 function readHash() {
   let p; try { p = new URLSearchParams(location.hash.slice(1)); } catch { return null; } const id = p.get('map'); if (!id) return null;
   const m = mapById(id), sp = p.get('sp') || '', own = p.get('own') || '';
-  return { map: m.id, active: m.sectors.map((s, i) => Math.min(s.strongpoints.length - 1, +sp[i] || 0)), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
+  if (p.get('all') === '1') $('tAll').checked = true;
+  return { map: m.id, active: m.sectors.map((s, i) => sp[i] === 'x' ? -1 : Math.min(s.strongpoints.length - 1, +sp[i] || 0)), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
 }
 
 // ---------- saved maps (Maps, logged-in users only) ----------
@@ -714,15 +723,16 @@ async function openSaved(id) {
   const now = DRAW[m.map] || [];
   if (now.length && JSON.stringify(now) !== JSON.stringify(m.shapes) && !confirm(`Opening “${m.name}” replaces the drawings now on ${mapName(m.map)} in this browser. Continue?`)) return;
   const map = mapById(m.map);
-  st = { map: map.id, active: map.sectors.map((s, i) => Math.min(s.strongpoints.length - 1, Math.max(0, m.active[i] ?? 1))), owner: map.sectors.map((s, i) => m.owner[i] || 'N') };
+  st = { map: map.id, active: map.sectors.map((s, i) => m.active[i] < 0 ? -1 : Math.min(s.strongpoints.length - 1, Math.max(0, m.active[i] ?? 1))), owner: map.sectors.map((s, i) => m.owner[i] || 'N') };
   DRAW[map.id] = JSON.parse(JSON.stringify(m.shapes || [])); saveDrawings();
+  if (m.all !== undefined) $('tAll').checked = !!m.all;
   curSaved = { id: m.id, name: m.name }; $('saveName').value = m.name;
   $('mapSel').value = map.id; loadMap(map.id, true);
   renderSaved(); smsg('', `Opened “${m.name}”.`);
 }
 async function doSave(asNew) {
   const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return smsg('err', 'Give the map a name.'); }
-  const body = { name, map: st.map, active: st.active, owner: st.owner, shapes: DRAW[st.map] || [] };
+  const body = { name, map: st.map, active: st.active, owner: st.owner, all: $('tAll').checked, shapes: DRAW[st.map] || [] };
   if (!asNew && curSaved) body.id = curSaved.id;
   try { const r = await api('/api/mymaps', body); curSaved = { id: r.id, name: r.name }; await loadSaved(); smsg('ok', asNew || !body.id ? 'Saved.' : 'Updated.'); }
   catch (err) { smsg('err', err.message); }

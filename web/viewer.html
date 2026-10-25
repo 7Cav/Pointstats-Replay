@@ -1045,10 +1045,7 @@ function draw() {
   if (selPlayer != null) drawPlayerLives(zoom);
   if (dimOthers) { const me = soldiers.find(p => p.i === selPlayer); if (me) drawSoldier(me, zoom * 1.3); }
 
-  if (opts.names) {
-    ctx.font = `${10.5 * Math.min(zoom, 1.4)}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    for (const p of soldiers) { const [x, y] = scr(p.x, p.y); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(P[p.i].name, x + 7.5, y + 1); ctx.fillStyle = '#eef'; ctx.fillText(P[p.i].name, x + 7, y); }
-  }
+  if (opts.names) drawNames(soldiers, zoom);
   if (follow != null) { const s = sample(follow, t); if (s) { const [x, y] = scr(s.x, s.y); ctx.strokeStyle = getCss('--accent'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 11 * zoom, 0, 7); ctx.stroke(); } }
   lastEntities = { soldiers, vehicles };
   drawSquadLegend();
@@ -1285,6 +1282,35 @@ function renderStrongpoints() {
   $('sp').querySelectorAll('select').forEach(el => el.onchange = () => { active[+el.dataset.si] = el.value === '' ? null : +el.value; draw(); });
 }
 
+// Names next to the soldiers, never on top of a soldier or of another name: each label tries 8 places
+// around its soldier (right first) and takes the first free one; a small line links it when it is not on the right.
+function soldierRadius(p, zoom) {
+  const r = 3.8 * zoom, ic = opts.ricons && RICON[p.role] && RICON[p.role].complete;
+  const R2 = ic ? Math.max(7.5, r * 1.75) : (p.role === 'armycommander' ? r * 2 : r);
+  return R2 + (p.role === 'squadleader' || p.role === 'tankcommander' || p.role === 'spotter' ? 2.8 : 0) + 1.5;
+}
+function drawNames(list, zoom) {
+  const fs = 10.5 * Math.min(zoom, 1.4), h = fs + 5;
+  ctx.font = `600 ${fs}px system-ui`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const pts = list.map(p => { const [x, y] = scr(p.x, p.y); return { p, x, y, r: soldierRadius(p, zoom) }; });
+  const W = cv.width / DPR, H = cv.height / DPR;
+  const taken = pts.map(q => ({ x0: q.x - q.r, y0: q.y - q.r, x1: q.x + q.r, y1: q.y + q.r }));
+  const hits = b => taken.reduce((n, o) => n + (b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0 ? 1 : 0), 0);
+  pts.sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const q of pts) {
+    if (q.x < -50 || q.y < -20 || q.x > W + 50 || q.y > H + 20) continue;
+    const name = P[q.p.i].name, w = ctx.measureText(name).width + 8, g = q.r + 2, d = g * 0.75;
+    const cand = [[q.x + g, q.y - h / 2], [q.x - g - w, q.y - h / 2], [q.x + d, q.y - d - h], [q.x + d, q.y + d], [q.x - d - w, q.y - d - h], [q.x - d - w, q.y + d],
+      [q.x - w / 2, q.y - g - h], [q.x - w / 2, q.y + g], [q.x + g + 10, q.y - h * 1.6], [q.x + g + 10, q.y + h * 0.6]];
+    let best = null, bh = Infinity;
+    for (const [x0, y0] of cand) { const b = { x0, y0, x1: x0 + w, y1: y0 + h }, n = hits(b); if (n < bh) { bh = n; best = b; } if (!n) break; }
+    taken.push(best);
+    const cx = Math.max(best.x0, Math.min(q.x, best.x1)), cy = Math.max(best.y0, Math.min(q.y, best.y1));
+    if (Math.hypot(cx - q.x, cy - q.y) > g + 3) { ctx.strokeStyle = 'rgba(230,232,227,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(cx, cy); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(12,14,12,.72)'; ctx.beginPath(); ctx.roundRect(best.x0, best.y0, w, h, 3); ctx.fill();
+    ctx.fillStyle = q.p.team === 'allies' ? '#d6e6ff' : '#ffd9d6'; ctx.fillText(name, best.x0 + 4, best.y0 + h / 2 + 0.5);
+  }
+}
 function drawSoldier(p, zoom) {
   const [x, y] = scr(p.x, p.y), r = 3.8 * zoom;
   const faded = roleFilter.mode === 'hl' && !roleOk(p.role);
