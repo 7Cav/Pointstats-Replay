@@ -219,7 +219,16 @@
   "teams": [
    "US",
    "GER"
-  ]
+  ],
+  "ingame": {
+   "image": "ww2/ingame/purpleheartlane_tacmap.jpg",
+   "world": {
+    "x0": -60000,
+    "x1": 60000,
+    "ytop": 100000,
+    "ybot": -100000
+   }
+  }
  },
  "remagen": {
   "name": "Remagen",
