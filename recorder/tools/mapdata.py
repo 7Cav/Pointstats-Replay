@@ -54,7 +54,7 @@ def map_payload(map_id: str, maps_cfg=None, sp=None) -> dict | None:
         "grid_baked": baked,
         "note": note,
         "sectors": [{"area": s["area"],
-                     "strongpoints": [{"name": p["name"], "x": p["x"], "y": p["y"], "r": p["r"]}
+                     "strongpoints": [{"name": p["name"], "x": p["x"], "y": p["y"], "r": p["r"], **({"zone": p["zone"]} if p.get("zone") else {})}
                                       for p in s["strongpoints"]]}
                     for s in info.get("warfare_sectors", [])],
     }
