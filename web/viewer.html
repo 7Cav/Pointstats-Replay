@@ -1278,16 +1278,19 @@ const ownerColor = o => o === 'U' ? TEAM_COLOR.allies : o === 'A' ? TEAM_COLOR.a
 function drawStrongpoints(own) {
   const ppc = IW / (WORLD.x1 - WORLD.x0) * view.s, z = Math.max(0.55, Math.min(1.6, view.s * IW / 1500));
   SECTORS.forEach((s, si) => {
-    if (active[si] == null) {   // unknown: show every possible point, faint
-      for (const p of s.strongpoints) { const [x, y] = scr(p.x, p.y); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.arc(x, y, p.r * ppc, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    if (active[si] == null) {   // unknown (too few players on the points to tell): every possible point, dashed, with its name
+      for (const p of s.strongpoints) { const [x, y] = scr(p.x, p.y), r = p.r * ppc;
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.save(); ctx.globalAlpha = 0.8; spLabel(x, y - Math.max(r * 0.25, 14 * z), p.name + ' ?', null, 'rgba(255,255,255,.5)', z * 0.85); ctx.restore(); }
       return;
     }
     const p = s.strongpoints[active[si]], [x, y] = scr(p.x, p.y), r = p.r * ppc;
     const o = own ? own[si] : 'N', state = own ? sectorState(si, own) : null;
     { const locked = state === 'lock';   // locked points are shown too, a little lighter
       ctx.fillStyle = locked ? 'rgba(255,248,225,0.13)' : 'rgba(255,248,225,0.22)'; ctx.strokeStyle = locked ? 'rgba(255,248,225,0.45)' : 'rgba(255,248,225,0.6)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+      if (WW2) { ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(2, 300 * ppc); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); } }   // black ring, as in game
     ctx.fillStyle = ownerColor(o);
     ctx.beginPath(); ctx.moveTo(x - 6 * z, y - 3 * z); ctx.lineTo(x, y + 3 * z); ctx.lineTo(x + 6 * z, y - 3 * z); ctx.lineTo(x + 6 * z, y - 0.5 * z); ctx.lineTo(x, y + 5.5 * z); ctx.lineTo(x - 6 * z, y - 0.5 * z); ctx.closePath(); ctx.fill();
     spLabel(x, y - Math.max(r * 0.25, 16 * z), p.name, state, ownerColor(o), z);
