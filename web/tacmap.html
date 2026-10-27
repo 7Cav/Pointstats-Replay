@@ -345,8 +345,10 @@ function draw(c, W, H, forExport) {
   if ($('tTint').checked) M.sectors.forEach((s, si) => {
     const o = st.owner[si]; if (o === 'N') return;
     const [a, b] = [W2S(s.area[0][0], s.area[0][1]), W2S(s.area[1][0], s.area[1][1])];
-    c.save(); c.globalCompositeOperation = 'multiply';
-    c.fillStyle = o === 'U' ? 'rgba(95,150,205,0.85)' : 'rgba(235,130,70,0.85)';
+    c.save();
+    // WW2: the game's light blue / pink wash (measured on an in-game capture); Vietnam: multiply tint
+    if (GAME.id === 'ww2') c.fillStyle = o === 'U' ? 'rgba(130,235,255,0.30)' : 'rgba(255,120,150,0.27)';
+    else { c.globalCompositeOperation = 'multiply'; c.fillStyle = o === 'U' ? 'rgba(95,150,205,0.85)' : 'rgba(235,130,70,0.85)'; }
     c.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
     c.restore();
   });

@@ -1269,9 +1269,9 @@ function drawPlayerLives(zoom) {
 function rectOf(area) { const a = scr(area[0][0], area[0][1]), b = scr(area[1][0], area[1][1]);
   return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]; }
 function drawSectors(own) {   // like the game: the owner's colour multiplied over the map
-  ctx.save(); ctx.globalCompositeOperation = 'multiply';
-  SECTORS.forEach((s, si) => { if (own[si] === 'N') return;
-    ctx.fillStyle = own[si] === 'U' ? 'rgba(95,150,205,0.8)' : 'rgba(235,130,70,0.8)'; ctx.fillRect(...rectOf(s.area)); });
+  ctx.save(); if (!WW2) ctx.globalCompositeOperation = 'multiply';
+  SECTORS.forEach((s, si) => { if (own[si] === 'N') return;   // WW2: the game's light blue / pink wash
+    ctx.fillStyle = WW2 ? (own[si] === 'U' ? 'rgba(130,235,255,0.30)' : 'rgba(255,120,150,0.27)') : own[si] === 'U' ? 'rgba(95,150,205,0.8)' : 'rgba(235,130,70,0.8)'; ctx.fillRect(...rectOf(s.area)); });
   ctx.restore();
 }
 const ownerColor = o => o === 'U' ? TEAM_COLOR.allies : o === 'A' ? TEAM_COLOR.axis : getCss('--neutral');
