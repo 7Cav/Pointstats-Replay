@@ -40,6 +40,13 @@
   #fillSws button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
   #fillOp { width: 100%; accent-color: var(--accent); }
   #moreCol { font-weight: 700; }
+  #stylePanel { position: absolute; display: none; top: calc(100% + 10px); right: 0; width: 272px; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 4; }
+  #stylePanel.open { display: block; }
+  #stylePanel .fl { font-size: 11.5px; color: var(--muted); margin: 0 0 5px; }
+  #stylePanel .opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 9px; }
+  #stylePanel .opts button { min-width: 0; padding: 4px 3px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); }
+  #stylePanel .opts button.on { background: var(--panel-2); border-color: var(--accent); color: var(--text); }
+  #stylePanel svg { width: 64px; height: 16px; }
   #colPanel { position: absolute; display: none; top: calc(100% + 10px); left: 0; width: 248px; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 4; }
   #colPanel.open { display: block; }
   #colPanel .fl, #fillPanel .fl2 { font-size: 11.5px; color: var(--muted); margin: 0 0 5px; }
@@ -222,6 +229,11 @@
         <label class="custom"><input type="color" id="colPick"> Any colour</label></div></div>
     <span class="sep"></span>
     <div class="grp" id="widths"></div>
+    <span class="sep"></span>
+    <div class="grp" style="position:relative"><button id="styleBtn" title="Line style (solid, dashed, dotted…) and arrow heads"><svg id="styleIc" width="26" height="12"></svg> Style</button>
+      <div id="stylePanel"><div class="fl">Line / border (pen, lines, arrows, rectangles, circles)</div><div class="opts" id="dashOpts"></div>
+        <div class="fl">Arrow</div><div class="opts" id="headOpts"></div>
+        <div class="fl" style="margin:0;color:var(--faint)">Select a drawing (✋, then click it) to change its colour, thickness, style or fill.</div></div></div>
     <span class="sep"></span>
     <div class="grp" style="position:relative"><button id="fillBtn" title="Fill of rectangles and circles: colour and opacity"><span id="fillSw" class="fsw"></span> Fill</button>
       <div id="fillPanel"><div class="fl">Fill colour</div><div id="fillSws"></div>
@@ -418,7 +430,7 @@ function draw(c, W, H, forExport) {
 
   if ($('tDraw').checked && $('tGarZone').checked) drawGarrisonZones(c);
   if ($('tDraw').checked) { for (const sh of shapes()) drawShape(c, sh); if (cur) drawShape(c, cur); }
-  if (!forExport && selIcon && $('tDraw').checked) { const b = iconBox(selIcon);
+  if (!forExport && selIcon && $('tDraw').checked) { const b = selBox(selIcon);
     if (b) { c.save(); c.strokeStyle = '#d9b44a'; c.lineWidth = 2; c.setLineDash([4, 3]); c.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8); c.restore(); } }
 }
 
@@ -577,9 +589,25 @@ function iconAt(sx, sy) {
     if (b && sx >= b.x - 4 && sx <= b.x + b.w + 4 && sy >= b.y - 4 && sy <= b.y + b.h + 4) return list[i]; }
   return null;
 }
+// screen box of any drawing (icons and texts: their box; lines and shapes: around their points)
+function selBox(sh) {
+  if (sh.t === 'icon' || sh.t === 'text') return iconBox(sh);
+  const P = sh.p.map(q => W2S(q[0], q[1])), pad = Math.max(3, sh.w * pxPerCm() * (sh.d === 'double' ? 1.5 : 0.5)) + 3;
+  let x0, y0, x1, y1;
+  if (sh.t === 'circle') { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); [x0, y0, x1, y1] = [P[0][0] - r, P[0][1] - r, P[0][0] + r, P[0][1] + r]; }
+  else { const xs = P.map(q => q[0]), ys = P.map(q => q[1]); [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+  return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
+}
+// with the hand: lines, arrows, rectangles, circles and pen strokes can be grabbed too (8 px around them, or inside a filled shape)
+function drawingAt(sx, sy) {
+  if (!$('tDraw').checked) return null; const [wx, wy] = S2W(sx, sy), tol = 8 * cmPerPx(), list = shapes();
+  for (let i = list.length - 1; i >= 0; i--) { const sh = list[i]; if (sh.t === 'icon' || sh.t === 'text') continue;
+    if (distToShape(sh, wx, wy) <= tol + sh.w / 2) return sh; }
+  return null;
+}
 function placeIconDel() {
   const btn = $('iconDel'); if (!selIcon || !shapes().includes(selIcon) || !$('tDraw').checked) { selIcon = null; btn.style.display = 'none'; return; }
-  const b = iconBox(selIcon); if (!b) { btn.style.display = 'none'; return; }
+  const b = selBox(selIcon); if (!b) { btn.style.display = 'none'; return; }
   btn.style.left = (b.x + b.w - 4) + 'px'; btn.style.top = (b.y - 18) + 'px'; btn.style.display = 'block';
 }
 function deleteSelIcon() {
@@ -592,9 +620,10 @@ cv.addEventListener('mousedown', e => {
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
   // grab a placed object with the hand, the asset tool or the drawing tools: it moves instead of drawing on it
   if (e.button === 0 && pen.tool !== 'erase') {
-    const hitIc = iconAt(sx, sy);
-    if (hitIc) { if (pen.tool === 'text') commitText(); const w0 = S2W(sx, sy);
-      selIcon = hitIc; iconDrag = { sh: hitIc, x: e.clientX, y: e.clientY, moved: false, dx: hitIc.p[0][0] - w0[0], dy: hitIc.p[0][1] - w0[1] }; cv.classList.add('drag'); render(); return; }
+    const hitIc = iconAt(sx, sy) || (pen.tool === 'move' ? drawingAt(sx, sy) : null);
+    if (hitIc) { if (pen.tool === 'text') commitText();
+      selIcon = hitIc; iconDrag = { sh: hitIc, x: e.clientX, y: e.clientY, moved: false, w0: S2W(sx, sy), orig: hitIc.p.map(q => [q[0], q[1]]) };
+      cv.classList.add('drag'); markPen(); render(); return; }
   }
   if (e.button === 0) { if (selIcon) { selIcon = null; render(); } }
   // drawing tools use the left button; right (or middle) button always moves the map
@@ -615,7 +644,8 @@ window.addEventListener('mousemove', e => {
   if (cur) { moveDraw(e); return; }
   if (iconDrag) { if (Math.abs(e.clientX - iconDrag.x) + Math.abs(e.clientY - iconDrag.y) < 3 && !iconDrag.moved) return;
     iconDrag.moved = true; const r = cv.getBoundingClientRect(), w = S2W(e.clientX - r.left, e.clientY - r.top);
-    iconDrag.sh.p = [[Math.round(w[0] + iconDrag.dx), Math.round(w[1] + iconDrag.dy)]]; render(); return; }
+    const dx = w[0] - iconDrag.w0[0], dy = w[1] - iconDrag.w0[1];   // the whole drawing moves with the mouse
+    iconDrag.sh.p = iconDrag.orig.map(q => [Math.round(q[0] + dx), Math.round(q[1] + dy)]); render(); return; }
   if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     view.ox = drag.ox + dx; view.oy = drag.oy + dy; render(); return; }
   const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('tip');
@@ -707,8 +737,14 @@ const MORE_COLORS = ['#8b0000', '#ff6b6b', '#ff2d92', '#ffb3c7', '#c45500', '#ff
   '#006400', '#7bed9f', '#00c7be', '#a0f0ff', '#003f8a', '#64b5f6', '#5e2ca5', '#d4b3ff',
   '#3d8fd9', '#d9533d', '#8d6e63', '#c8b68a', '#556b2f', '#9aa39b', '#5a5f5b', '#2b2f2c'];
 const ALL_COLORS = [...COLORS, ...MORE_COLORS];
+// line styles: dash pattern in line widths (0 = a dot, with round caps)
+const DASHES = { solid: { label: 'Solid', p: [] }, dashed: { label: 'Dashed', p: [3, 2.2] }, long: { label: 'Long dash', p: [7, 3] },
+  dotted: { label: 'Dotted', p: [0, 2.2] }, dashdot: { label: 'Dash-dot', p: [5, 2.2, 0, 2.2] }, double: { label: 'Double', p: [] } };
+// arrow heads; 'free' = arrow drawn by hand (follows the mouse), with an open head
+const HEADS = { open: 'Open', filled: 'Filled', double: 'Both ends', dfilled: 'Both, filled', wide: 'Wide', free: 'Freehand' };
 const WIDTHS = [{ k: 'S', px: 2 }, { k: 'M', px: 4 }, { k: 'L', px: 8 }];
-const pen = { tool: 'move', color: COLORS[0], w: 1, fill: null, op: 0.35 };   // fill: colour of rectangles and circles (null = none)
+const pen = { tool: 'move', color: COLORS[0], w: 1, fill: null, op: 0.35, d: 'solid', h: 'open' };
+try { const q = JSON.parse(localStorage.getItem('hll-maps-style') || 'null'); if (q) { if (DASHES[q.d]) pen.d = q.d; if (HEADS[q.h]) pen.h = q.h; } } catch {}   // fill: colour of rectangles and circles (null = none)
 try { const f = JSON.parse(localStorage.getItem('hll-maps-fill') || 'null'); if (f) { pen.fill = f.fill; pen.op = f.op; } } catch {}
 let DRAW = {};          // map id -> list of shapes
 let cur = null;         // shape being drawn
@@ -739,20 +775,40 @@ function drawShape(c, sh) {
     c.restore(); return;
   }
   const P = sh.p.map(q => W2S(q[0], q[1]));
-  const path = () => {
-    c.beginPath();
-    if (sh.t === 'circle') { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); c.arc(P[0][0], P[0][1], r, 0, 7); return; }
-    if (sh.t === 'rect') { c.rect(Math.min(P[0][0], P[1][0]), Math.min(P[0][1], P[1][1]), Math.abs(P[1][0] - P[0][0]), Math.abs(P[1][1] - P[0][1])); return; }
-    P.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]));
-    if (sh.t === 'arrow' && P.length > 1) {
-      const a = P[P.length - 2], b = P[P.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = Math.max(10, lw * 4);
-      c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang - 0.45), b[1] - h * Math.sin(ang - 0.45));
-      c.moveTo(b[0], b[1]); c.lineTo(b[0] - h * Math.cos(ang + 0.45), b[1] - h * Math.sin(ang + 0.45));
-    }
+  const path = (g = c) => {
+    g.beginPath();
+    if (sh.t === 'circle') { const r = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]); g.arc(P[0][0], P[0][1], r, 0, 7); return; }
+    if (sh.t === 'rect') { g.rect(Math.min(P[0][0], P[1][0]), Math.min(P[0][1], P[1][1]), Math.abs(P[1][0] - P[0][0]), Math.abs(P[1][1] - P[0][1])); return; }
+    P.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]));
   };
+  // arrow heads (always solid): direction from a point a little back along the line, so freehand arrows point the right way
+  const hd = sh.h || 'open', hl = Math.max(10, lw * (hd === 'wide' ? 5.5 : 4)), spread = hd === 'wide' ? 0.62 : 0.45;
+  const headAt = (end, step) => { const b = P[end]; let k = end, a = P[end];
+    while (k + step >= 0 && k + step < P.length) { k += step; a = P[k]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= hl) break; }
+    return { b, ang: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+  const heads = () => sh.t !== 'arrow' || P.length < 2 ? [] : (/double|dfilled/.test(hd) ? [headAt(P.length - 1, -1), headAt(0, 1)] : [headAt(P.length - 1, -1)]);
+  const headPath = ({ b, ang }) => { c.beginPath(); c.moveTo(b[0] - hl * Math.cos(ang - spread), b[1] - hl * Math.sin(ang - spread)); c.lineTo(b[0], b[1]);
+    c.lineTo(b[0] - hl * Math.cos(ang + spread), b[1] - hl * Math.sin(ang + spread)); if (/filled/.test(hd)) c.closePath(); };
+  const dash = (DASHES[sh.d] || DASHES.solid).p.map(v => v ? v * Math.max(lw, 2) : 0.001);
   if (sh.f && (sh.t === 'rect' || sh.t === 'circle')) { path(); c.globalAlpha = sh.o ?? 0.35; c.fillStyle = sh.f; c.fill(); c.globalAlpha = 1; }
-  path(); c.strokeStyle = halo; c.lineWidth = lw + 2; c.stroke();
-  path(); c.strokeStyle = sh.c; c.lineWidth = lw; c.stroke();
+  c.setLineDash(dash); if (sh.d === 'dotted' || sh.d === 'dashdot') c.lineCap = 'round'; else if (dash.length) c.lineCap = 'butt';
+  if (sh.d === 'double') {   // two parallel lines: a wide line with a thin gap cut out of it
+    // drawn on a scratch canvas first, so cutting the gap never erases the map underneath
+    const oc = document.createElement('canvas'); oc.width = c.canvas.width; oc.height = c.canvas.height;
+    const g = oc.getContext('2d'); g.setTransform(c.getTransform()); g.lineCap = 'round'; g.lineJoin = 'round';
+    path(g); g.strokeStyle = halo; g.lineWidth = lw * 3 + 2; g.stroke();
+    path(g); g.strokeStyle = sh.c; g.lineWidth = lw * 3; g.stroke();
+    g.globalCompositeOperation = 'destination-out'; path(g); g.lineWidth = lw; g.stroke();
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(oc, 0, 0); c.restore();
+  } else {
+    path(); c.strokeStyle = halo; c.lineWidth = lw + 2; c.stroke();
+    path(); c.strokeStyle = sh.c; c.lineWidth = lw; c.stroke();
+  }
+  c.setLineDash([]); c.lineCap = 'round';
+  for (const H of heads()) {
+    headPath(H); c.strokeStyle = halo; c.lineWidth = lw + 2; c.stroke(); if (/filled/.test(hd)) { c.fillStyle = halo; c.fill(); }
+    headPath(H); c.strokeStyle = sh.c; c.lineWidth = lw; c.stroke(); if (/filled/.test(hd)) { c.fillStyle = sh.c; c.fill(); }
+  }
   c.restore();
 }
 function distToShape(sh, wx, wy) {   // in cm
@@ -809,13 +865,15 @@ function startDraw(e) {
     addShape({ t: 'icon', id: iconSel, p: [[Math.round(w[0]), Math.round(w[1])]] }); return true;
   }
   cur = { t: pen.tool, c: pen.color, w: WIDTHS[pen.w].px * cmPerPx(), p: [w, w] };
+  if (pen.d !== 'solid') cur.d = pen.d;
+  if (cur.t === 'arrow') { cur.h = pen.h === 'free' ? 'open' : pen.h; if (pen.h === 'free') { cur.free = true; cur.p = [w]; } }
   if ((cur.t === 'rect' || cur.t === 'circle') && pen.fill) { cur.f = pen.fill; cur.o = pen.op; }
   return true;
 }
 function moveDraw(e) {
   if (!cur) return;
   const r = cv.getBoundingClientRect(), w = S2W(e.clientX - r.left, e.clientY - r.top);
-  if (cur.t === 'pen') { const last = cur.p[cur.p.length - 1]; if (Math.hypot(w[0] - last[0], w[1] - last[1]) > 2 * cmPerPx()) cur.p.push(w); }
+  if (cur.t === 'pen' || cur.free) { const last = cur.p[cur.p.length - 1]; if (Math.hypot(w[0] - last[0], w[1] - last[1]) > 2 * cmPerPx()) cur.p.push(w); }
   else cur.p[1] = w;
   render();
 }
@@ -823,7 +881,8 @@ function endDraw() {
   if (!cur) return; const sh = cur; cur = null;
   const a = sh.p[0], b = sh.p[sh.p.length - 1];
   if (sh.p.length > 2 || Math.hypot(b[0] - a[0], b[1] - a[1]) > 4 * cmPerPx()) {
-    if (sh.t === 'pen') sh.p = sh.p.map(q => [Math.round(q[0]), Math.round(q[1])]);
+    if (sh.free) delete sh.free;
+    if (sh.t === 'pen' || sh.p.length > 2) sh.p = sh.p.map(q => [Math.round(q[0]), Math.round(q[1])]);
     addShape(sh);
   } else render();
 }
@@ -874,6 +933,9 @@ $('colSws').innerHTML = MORE_COLORS.map(c => `<button data-c="${c}" style="backg
 $('swatches').innerHTML = COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
 $('widths').innerHTML = WIDTHS.map((w, i) => `<button data-w="${i}" title="Thickness ${w.k}"><span class="wd" style="height:${w.px + 1}px"></span></button>`).join('');
 function markPen() {
+  const sd = typeof selDrawing === 'function' && selDrawing();
+  if (sd && sd !== markPen.last) { markPen.last = sd; pen.color = sd.c || pen.color; }
+  if (!sd) markPen.last = null;
   $('swatches').querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === pen.color));
   $('colSws').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === pen.color));
   const extra = !COLORS.includes(pen.color);   // the + button shows the colour picked there
@@ -881,14 +943,18 @@ function markPen() {
   $('moreCol').classList.toggle('on', false); $('colPick').value = pen.color;
   $('widths').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.w === pen.w));
 }
-$('swatches').querySelectorAll('.sw').forEach(b => b.onclick = () => { pen.color = b.dataset.c; markPen(); if (pen.tool === 'move') setTool('pen'); });
-const pickColor = c => { pen.color = c; markPen(); if (pen.tool === 'move') setTool('pen'); };
+$('swatches').querySelectorAll('.sw').forEach(b => b.onclick = () => pickColor(b.dataset.c));
+// a drawing is selected (✋ then click): toolbar changes apply to it instead of switching to a drawing tool
+const selDrawing = () => selIcon && selIcon.t !== 'icon' && shapes().includes(selIcon) ? selIcon : null;
+function applySel(f) { const sh = selDrawing(); if (!sh) return false; f(sh); saveDrawings(); render(); return true; }
+const pickColor = c => { pen.color = c; markPen(); if (applySel(sh => sh.c = c)) return; if (pen.tool === 'move') setTool('pen'); };
 $('colSws').querySelectorAll('button').forEach(b => b.onclick = () => { pickColor(b.dataset.c); $('colPanel').classList.remove('open'); });
 $('colPick').oninput = () => pickColor($('colPick').value);
 $('moreCol').onclick = e => { e.stopPropagation(); $('colPanel').classList.toggle('open'); $('fillPanel').classList.remove('open'); };
 $('colPanel').addEventListener('mousedown', e => e.stopPropagation());
 window.addEventListener('mousedown', e => { if (!$('colPanel').contains(e.target) && e.target !== $('moreCol')) $('colPanel').classList.remove('open'); });
-$('widths').querySelectorAll('button').forEach(b => b.onclick = () => { pen.w = +b.dataset.w; markPen(); });
+$('widths').querySelectorAll('button').forEach(b => b.onclick = () => { pen.w = +b.dataset.w; markPen();
+  applySel(sh => sh.w = WIDTHS[pen.w].px * cmPerPx() * (sh.t === 'text' ? 1.6 : 1)); });
 markPen();
 // fill colour and opacity (rectangles and circles)
 function markFill() {
@@ -900,10 +966,37 @@ function markFill() {
   try { localStorage.setItem('hll-maps-fill', JSON.stringify({ fill: pen.fill, op: pen.op })); } catch {}
 }
 $('fillSws').innerHTML = `<button data-f="" class="fsw none" title="No fill"></button>` + ALL_COLORS.map(c => `<button data-f="${c}" style="background:${c}" title="${c}"></button>`).join('');
+const fillSel = () => applySel(sh => { if (sh.t !== 'rect' && sh.t !== 'circle') return; if (pen.fill) { sh.f = pen.fill; sh.o = pen.op; } else { delete sh.f; delete sh.o; } });
 $('fillSws').querySelectorAll('button').forEach(b => b.onclick = () => { pen.fill = b.dataset.f || null; markFill();
-  if (pen.fill && !['rect', 'circle'].includes(pen.tool)) setTool('rect'); });
-$('fillOp').oninput = () => { pen.op = +$('fillOp').value / 100; markFill(); };
-$('fillPick').oninput = () => { pen.fill = $('fillPick').value; markFill(); if (!['rect', 'circle'].includes(pen.tool)) setTool('rect'); };
+  if (fillSel()) return; if (pen.fill && !['rect', 'circle'].includes(pen.tool)) setTool('rect'); });
+$('fillOp').oninput = () => { pen.op = +$('fillOp').value / 100; markFill(); fillSel(); };
+$('fillPick').oninput = () => { pen.fill = $('fillPick').value; markFill(); if (fillSel()) return; if (!['rect', 'circle'].includes(pen.tool)) setTool('rect'); };
+// ---- line style and arrow heads
+const ic = (d, h) => { const dash = (DASHES[d] || DASHES.solid).p.map(v => v ? v * 2.2 : 0.01).join(' '), dbl = d === 'double';
+  const line = dbl ? `<path d="M4 5.5H${h ? 52 : 60}M4 10.5H${h ? 52 : 60}" stroke="currentColor" stroke-width="1.6"/>`
+    : `<path d="M${h && /double|dfilled/.test(h) ? 10 : 4} 8H${h ? 54 : 60}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="${dash}"/>`;
+  const head = (x, dir) => { const w = h === 'wide' ? 7 : 5, l = h === 'wide' ? 8 : 7, f = /filled/.test(h);
+    return `<path d="M${x - dir * l} ${8 - w}L${x} 8L${x - dir * l} ${8 + w}${f ? 'Z' : ''}" fill="${f ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`; };
+  let hs = ''; if (h === 'free') return `<path d="M4 12C16 2 26 15 38 6S50 4 58 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>` + head(60, 1).replace('M53', 'M52');
+  if (h) { hs = head(60, 1); if (/double|dfilled/.test(h)) hs += head(4, -1); }
+  return `<svg viewBox="0 0 64 16">${line}${hs}</svg>`.replace('<svg viewBox="0 0 64 16"><svg', '<svg'); };
+$('dashOpts').innerHTML = Object.entries(DASHES).map(([k, v]) => `<button data-d="${k}" title="${v.label}"><svg viewBox="0 0 64 16">${ic(k).replace(/<\/?svg[^>]*>/g, '')}</svg>${v.label}</button>`).join('');
+$('headOpts').innerHTML = Object.entries(HEADS).map(([k, v]) => `<button data-h="${k}" title="${v}"><svg viewBox="0 0 64 16">${ic('solid', k).replace(/<\/?svg[^>]*>/g, '')}</svg>${v}</button>`).join('');
+function markStyle() {
+  $('dashOpts').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === pen.d));
+  $('headOpts').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.h === pen.h));
+  $('styleIc').innerHTML = ic(pen.d).replace(/<\/?svg[^>]*>/g, ''); $('styleIc').setAttribute('viewBox', '0 0 64 16');
+  try { localStorage.setItem('hll-maps-style', JSON.stringify({ d: pen.d, h: pen.h })); } catch {}
+}
+$('dashOpts').querySelectorAll('button').forEach(b => b.onclick = () => { pen.d = b.dataset.d; markStyle();
+  if (applySel(sh => { if (sh.t === 'text') return; if (pen.d === 'solid') delete sh.d; else sh.d = pen.d; })) return;
+  if (pen.tool === 'move' || pen.tool === 'text' || pen.tool === 'icon' || pen.tool === 'erase') setTool('line'); });
+$('headOpts').querySelectorAll('button').forEach(b => b.onclick = () => { pen.h = b.dataset.h; markStyle();
+  if (pen.h !== 'free' && applySel(sh => { if (sh.t === 'arrow') sh.h = pen.h; })) return; setTool('arrow'); });
+$('styleBtn').onclick = e => { e.stopPropagation(); $('stylePanel').classList.toggle('open'); $('fillPanel').classList.remove('open'); $('colPanel').classList.remove('open'); };
+$('stylePanel').addEventListener('mousedown', e => e.stopPropagation());
+window.addEventListener('mousedown', e => { if (!$('stylePanel').contains(e.target) && !$('styleBtn').contains(e.target)) $('stylePanel').classList.remove('open'); });
+markStyle();
 $('fillBtn').onclick = e => { e.stopPropagation(); $('fillPanel').classList.toggle('open'); };
 $('fillPanel').addEventListener('mousedown', e => e.stopPropagation());
 window.addEventListener('mousedown', e => { if (!$('fillPanel').contains(e.target) && e.target !== $('fillBtn')) $('fillPanel').classList.remove('open'); });
