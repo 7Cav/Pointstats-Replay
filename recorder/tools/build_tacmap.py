@@ -33,7 +33,14 @@ def main() -> None:
             f = MAPS / "icons" / ic["file"]
             if f.exists():
                 icons.append({"id": ic["id"], "label": ic["label"], "group": ic["group"], "src": data_uri(f)})
-    data = {"default": "wdeve", "maps": out_maps, "icons": icons}
+    # role icons (white on transparent, the same files as the replays): placed in blue or red in the page
+    roles = []
+    role_dir = MAPS / "icons" / "roles"
+    if (role_dir / "roles.json").exists():
+        for role, f in json.loads((role_dir / "roles.json").read_text(encoding="utf-8"))["roles"].items():
+            if (role_dir / f).exists():
+                roles.append({"id": role, "src": data_uri(role_dir / f)})
+    data = {"default": "wdeve", "maps": out_maps, "icons": icons, "roles": roles}
     html = TEMPLATE.read_text(encoding="utf-8").replace(
         "/*__TACMAP__*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     OUT.parent.mkdir(parents=True, exist_ok=True)

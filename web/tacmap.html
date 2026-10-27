@@ -138,7 +138,8 @@
   </div>
 
   <h2>Drawings</h2>
-  <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label></div>
+  <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label>
+    <label title="A 200 m circle around each placed garrison: garrisons must be at least 200 m apart. Red when two of the same team are too close."><input type="checkbox" id="tGarZone"> 200 m zone around garrisons</label></div>
   <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets; in ✋ mode, drag a placed asset to move it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
 
   <div id="savedSec" style="display:none">
@@ -335,9 +336,22 @@ function draw(c, W, H, forExport) {
     if ($('tNames').checked) label(c, x, y - Math.max(r * 0.25, 16 * z), p.name, state, ownerColor(st.owner[si]), z, false);
   }));
 
+  if ($('tDraw').checked && $('tGarZone').checked) drawGarrisonZones(c);
   if ($('tDraw').checked) { for (const sh of shapes()) drawShape(c, sh); if (cur) drawShape(c, cur); }
 }
 
+// 200 m around each placed garrison (minimum distance between two garrisons); red when two of one team overlap the rule
+function drawGarrisonZones(c) {
+  const G = shapes().filter(sh => sh.t === 'icon' && /garrison/.test(sh.id)).map(sh => ({ sh, team: sh.id.startsWith('nva') ? 'nva' : 'us', x: sh.p[0][0], y: sh.p[0][1] }));
+  const r = 20000 * pxPerCm();
+  for (const a of G) {
+    const close = G.some(b => b !== a && b.team === a.team && Math.hypot(a.x - b.x, a.y - b.y) < 20000);
+    const col = close ? '#ff3b30' : css(a.team === 'us' ? '--us' : '--nva'), [x, y] = W2S(a.x, a.y);
+    c.save(); c.beginPath(); c.arc(x, y, r, 0, 7);
+    c.globalAlpha = close ? 0.16 : 0.1; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
+    c.strokeStyle = col; c.lineWidth = close ? 2.2 : 1.6; c.setLineDash([7, 5]); c.stroke(); c.restore();
+  }
+}
 function label(c, x, y, text, icon, underline, z, faint) {
   text = text.toUpperCase();
   const fs = 11.5 * z; c.font = `600 ${fs}px system-ui, sans-serif`;
@@ -452,7 +466,10 @@ window.addEventListener('mousemove', e => {
   const grid = col >= 0 && col < 10 && row >= 0 && row < 10 ? 'ABCDEFGHIJ'[col] + (row + 1) : '';
   let html = grid ? `<b>${grid}</b>` : '';
   const iconHover = $('tDraw').checked && shapes().slice().reverse().find(sh => { const b = sh.t === 'icon' && iconBox(sh); return b && mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h; });
-  if (iconHover) html += ` · ${esc(ICONS[iconHover.id].label)}`;
+  if (iconHover) { html += ` · ${esc(ICONS[iconHover.id].label)}`;
+    if (/garrison/.test(iconHover.id)) { const tm = iconHover.id.slice(0, 3), [hx, hy] = iconHover.p[0];
+      const d = shapes().filter(sh => sh !== iconHover && sh.t === 'icon' && /garrison/.test(sh.id) && sh.id.slice(0, 3) === tm).map(sh => Math.hypot(sh.p[0][0] - hx, sh.p[0][1] - hy) / 100);
+      if (d.length) { const m = Math.min(...d); html += ` · nearest garrison ${Math.round(m)} m${m < 200 ? ' <b style="color:#ff6b61">(under 200 m)</b>' : ''}`; } } }
   else if (h && h.p) html += ` · ${esc(h.p.name)}${$('tAll').checked ? '' : h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
   else if (h) html += ` · sector ${usOrder(M).indexOf(h.si) + 1} — click to change owner`;
   tip.innerHTML = html; tip.style.display = html ? 'block' : 'none'; tip.style.left = (mx + 14) + 'px'; tip.style.top = (my + 12) + 'px';
@@ -477,6 +494,8 @@ $('usGain').onclick = () => gain('U'); $('nvaGain').onclick = () => gain('A');
 $('startPos').onclick = () => { setScore(2, 2); panel(); render(); };
 $('randomize').onclick = () => { st.active = M.sectors.map(s => Math.floor(Math.random() * s.strongpoints.length)); panel(); render(); };
 ['tTint', 'tNames', 'tCircles', 'tOthers', 'tDraw'].forEach(id => $(id).onchange = render);
+try { $('tGarZone').checked = localStorage.getItem('hll-maps-garzone') === '1'; } catch {}
+$('tGarZone').onchange = () => { try { localStorage.setItem('hll-maps-garzone', $('tGarZone').checked ? '1' : '0'); } catch {} render(); };
 ['tBoundsV', 'tBoundsH'].forEach(id => { try { $(id).checked = localStorage.getItem('hll-maps-' + id) === '1'; } catch {}
   $(id).onchange = () => { try { localStorage.setItem('hll-maps-' + id, $(id).checked ? '1' : '0'); } catch {} render(); }; });
 $('tAll').onchange = () => { try { localStorage.setItem('hll-maps-allsp', $('tAll').checked ? '1' : '0'); } catch {} render(); };
@@ -636,7 +655,7 @@ $('toolBtns').querySelectorAll('button').forEach(b => b.onclick = () => {
   if (b.dataset.t === 'icon' && pen.tool === 'icon') { $('iconPanel').classList.toggle('open'); return; }   // second click: show / hide the list
   setTool(b.dataset.t);
 });
-(function buildIconPanel() {
+function buildIconPanel() {
   const groups = {};
   for (const ic of Object.values(ICONS)) (groups[ic.group] = groups[ic.group] || []).push(ic);
   $('iconPanel').innerHTML = Object.entries(groups).map(([g, list]) => `<h3>${esc(g)}</h3><div class="icons">` +
@@ -647,6 +666,33 @@ $('toolBtns').querySelectorAll('button').forEach(b => b.onclick = () => {
     $('iconBtn').innerHTML = `<img src="${ICONS[iconSel].src}" alt="" style="image-rendering:pixelated;height:16px;vertical-align:middle">`;
     $('iconPanel').classList.remove('open'); if (pen.tool !== 'icon') setTool('icon');
   });
+  if (iconSel) $('iconPanel').querySelectorAll('.ic').forEach(x => x.classList.toggle('on', x.dataset.id === iconSel));
+}
+buildIconPanel();
+// role icons, in a blue (US) or red (NVA) disc, to place infantry positions
+const ROLE_NAME = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier',
+  specialist: 'Specialist', heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman',
+  helicopterpilot: 'Helicopter pilot', helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
+(() => {
+  const roles = (DATA && DATA.roles) || []; let left = roles.length;
+  for (const r of roles) {
+    const im = new Image();
+    im.onload = () => {
+      for (const [team, label, col] of [['us', 'US', css('--us')], ['nva', 'NVA', css('--nva')]]) {
+        const S = 40, cv2 = document.createElement('canvas'); cv2.width = cv2.height = S; const g = cv2.getContext('2d');
+        g.fillStyle = col; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1.5, 0, 7); g.fill();
+        g.strokeStyle = r.id === 'armycommander' ? '#ffd23f' : '#fff'; g.lineWidth = 2; g.stroke();
+        const k = 27 / Math.max(im.naturalWidth, im.naturalHeight); g.imageSmoothingQuality = 'high';
+        g.drawImage(im, S / 2 - im.naturalWidth * k / 2, S / 2 - im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k);
+        const src = cv2.toDataURL(), out = new Image(); out.onload = () => render(); out.src = src;
+        const id = `role-${team}-${r.id}`;
+        ICONS[id] = { id, label: `${ROLE_NAME[r.id] || r.id} (${label})`, group: `Infantry ${label}`, src, img: out };
+      }
+      if (--left === 0) buildIconPanel();
+    };
+    im.onerror = () => { if (--left === 0) buildIconPanel(); };
+    im.src = r.src;
+  }
 })();
 $('swatches').innerHTML = COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
 $('widths').innerHTML = WIDTHS.map((w, i) => `<button data-w="${i}" title="Thickness ${w.k}"><span class="wd" style="height:${w.px + 1}px"></span></button>`).join('');
