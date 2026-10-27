@@ -550,6 +550,16 @@ function getSites() {
     c.kind = edge(c.x, c.y) || early ? 'HQ' : isWater(c.x, c.y) ? 'boat'
       : ((others >= 2 && others / c.n >= 0.15) || c.squads.size >= 3) ? 'garrison' : 'outpost';
     if (c.n < 2 && c.kind !== 'HQ') continue;
+    // a garrison can only be built in a sector its team holds: in a neutral or enemy sector (from the score,
+    // a little before its first spawn) it is something else: the squad's outpost, or another spawn point
+    if (c.kind === 'garrison' && SECTORS.length) {
+      const si = SECTORS.findIndex(s2 => { const a = s2.area; return c.x >= Math.min(a[0][0], a[1][0]) && c.x <= Math.max(a[0][0], a[1][0]) && c.y >= Math.min(a[0][1], a[1][1]) && c.y <= Math.max(a[0][1], a[1][1]); }), mine = c.team === 'allies' ? 'U' : 'A';
+      const held = [c.t0 - 180, c.t0 - 120, c.t0 - 60, c.t0 - 5].map(ownersAt).filter(Boolean);   // built up to 3 min before its first spawn
+      if (si >= 0 && held.length && !held.some(o => o[si] === mine)) {
+        const top = Math.max(...Object.values(per).filter((v, k) => Object.keys(per)[k] !== '*'), 0);
+        c.kind = top / c.n >= 0.6 ? 'outpost' : c.team === 'axis' ? 'tunnel' : 'other'; c.notOwn = true;
+      }
+    }
     c.endCap = T1;
     cs.push(c);
   }
@@ -920,6 +930,7 @@ function drawSites(zoom) {
       (dead ? `<br><span style="color:#ff9b94">destroyed ${fmt(c.destroyed.t)}? ${esc(P[c.destroyed.i].name)} reached it, never used again</span>` : stale ? `<br><span style="color:#9aa39b">not used for ${fmt(t - c.t1)}</span>` : '') +
       (c.kind === 'outpost' ? '<br><span style="color:#9aa39b">one squad only: outpost, or a garrison only that squad used</span>' : '') +
       (c.kind === 'boat' ? '<br><span style="color:#9aa39b">players spawned on the water: a stopped boat (driver out)</span>' : '') +
+      (c.notOwn ? `<br><span style="color:#9aa39b">used by several squads, in a sector its team did not hold: not a garrison${c.team === 'axis' ? ' (a tunnel?)' : ''}</span>` : '') +
       (c.kind === 'tunnel' ? '<br><span style="color:#9aa39b">used by several squads, too close to a garrison to be one: a tunnel</span>' : '') +
       (c.kind === 'other' ? '<br><span style="color:#9aa39b">used by several squads, too close to a garrison to be one (200 m rule): a parked truck?</span>' : '') });
   }
@@ -1282,33 +1293,21 @@ function renderStrongpoints() {
   $('sp').querySelectorAll('select').forEach(el => el.onchange = () => { active[+el.dataset.si] = el.value === '' ? null : +el.value; draw(); });
 }
 
-// Names next to the soldiers, never on top of a soldier or of another name: each label tries 8 places
-// around its soldier (right first) and takes the first free one; a small line links it when it is not on the right.
+// Names next to the soldiers
 function soldierRadius(p, zoom) {
   const r = 3.8 * zoom, ic = opts.ricons && RICON[p.role] && RICON[p.role].complete;
   const R2 = ic ? Math.max(7.5, r * 1.75) : (p.role === 'armycommander' ? r * 2 : r);
   return R2 + (p.role === 'squadleader' || p.role === 'tankcommander' || p.role === 'spotter' ? 2.8 : 0) + 1.5;
 }
-function drawNames(list, zoom) {
+function drawNames(list, zoom) {   // always on the right of the soldier, whatever is under it
   const fs = 10.5 * Math.min(zoom, 1.4), h = fs + 5;
   ctx.font = `600 ${fs}px system-ui`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  const pts = list.map(p => { const [x, y] = scr(p.x, p.y); return { p, x, y, r: soldierRadius(p, zoom) }; });
   const W = cv.width / DPR, H = cv.height / DPR;
-  const taken = pts.map(q => ({ x0: q.x - q.r, y0: q.y - q.r, x1: q.x + q.r, y1: q.y + q.r }));
-  const hits = b => taken.reduce((n, o) => n + (b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0 ? 1 : 0), 0);
-  pts.sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const q of pts) {
-    if (q.x < -50 || q.y < -20 || q.x > W + 50 || q.y > H + 20) continue;
-    const name = P[q.p.i].name, w = ctx.measureText(name).width + 8, g = q.r + 2, d = g * 0.75;
-    const cand = [[q.x + g, q.y - h / 2], [q.x - g - w, q.y - h / 2], [q.x + d, q.y - d - h], [q.x + d, q.y + d], [q.x - d - w, q.y - d - h], [q.x - d - w, q.y + d],
-      [q.x - w / 2, q.y - g - h], [q.x - w / 2, q.y + g], [q.x + g + 10, q.y - h * 1.6], [q.x + g + 10, q.y + h * 0.6]];
-    let best = null, bh = Infinity;
-    for (const [x0, y0] of cand) { const b = { x0, y0, x1: x0 + w, y1: y0 + h }, n = hits(b); if (n < bh) { bh = n; best = b; } if (!n) break; }
-    taken.push(best);
-    const cx = Math.max(best.x0, Math.min(q.x, best.x1)), cy = Math.max(best.y0, Math.min(q.y, best.y1));
-    if (Math.hypot(cx - q.x, cy - q.y) > g + 3) { ctx.strokeStyle = 'rgba(230,232,227,.55)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(cx, cy); ctx.stroke(); }
-    ctx.fillStyle = 'rgba(12,14,12,.72)'; ctx.beginPath(); ctx.roundRect(best.x0, best.y0, w, h, 3); ctx.fill();
-    ctx.fillStyle = q.p.team === 'allies' ? '#d6e6ff' : '#ffd9d6'; ctx.fillText(name, best.x0 + 4, best.y0 + h / 2 + 0.5);
+  for (const p of list) {
+    const [x, y] = scr(p.x, p.y); if (x < -50 || y < -20 || x > W + 50 || y > H + 20) continue;
+    const name = P[p.i].name, w = ctx.measureText(name).width + 8, x0 = x + soldierRadius(p, zoom) + 2, y0 = y - h / 2;
+    ctx.fillStyle = 'rgba(12,14,12,.72)'; ctx.beginPath(); ctx.roundRect(x0, y0, w, h, 3); ctx.fill();
+    ctx.fillStyle = p.team === 'allies' ? '#d6e6ff' : '#ffd9d6'; ctx.fillText(name, x0 + 4, y0 + h / 2 + 0.5);
   }
 }
 function drawSoldier(p, zoom) {
