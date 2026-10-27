@@ -1,0 +1,174 @@
+{
+ "_comment": "Hell Let Loose (WW2) maps for the Maps page. A map without an 'ingame' image is listed as unavailable.",
+ "_order": [
+  "carentan",
+  "driel",
+  "elalamein",
+  "elsenbornridge",
+  "foy",
+  "hill400",
+  "hurtgenforest",
+  "junobeach",
+  "kharkov",
+  "kursk",
+  "mortain",
+  "omahabeach",
+  "purpleheartlane",
+  "remagen",
+  "stmariedumont",
+  "stmereeglise",
+  "stalingrad",
+  "smolensk",
+  "tobruk",
+  "utahbeach"
+ ],
+ "carentan": {
+  "name": "Carentan",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "driel": {
+  "name": "Driel",
+  "teams": [
+   "GB",
+   "GER"
+  ]
+ },
+ "elalamein": {
+  "name": "El Alamein",
+  "teams": [
+   "GB",
+   "GER"
+  ]
+ },
+ "elsenbornridge": {
+  "name": "Elsenborn Ridge",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "foy": {
+  "name": "Foy",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "hill400": {
+  "name": "Hill 400",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "hurtgenforest": {
+  "name": "Hürtgen Forest",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "junobeach": {
+  "name": "Juno Beach",
+  "teams": [
+   "GB",
+   "GER"
+  ]
+ },
+ "kharkov": {
+  "name": "Kharkov",
+  "teams": [
+   "SOV",
+   "GER"
+  ]
+ },
+ "kursk": {
+  "name": "Kursk",
+  "teams": [
+   "SOV",
+   "GER"
+  ]
+ },
+ "mortain": {
+  "name": "Mortain",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "omahabeach": {
+  "name": "Omaha Beach",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "purpleheartlane": {
+  "name": "Purple Heart Lane",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "remagen": {
+  "name": "Remagen",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "stmariedumont": {
+  "name": "Sainte-Marie-du-Mont",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ },
+ "stmereeglise": {
+  "name": "Sainte-Mère-Église",
+  "teams": [
+   "US",
+   "GER"
+  ],
+  "ingame": {
+   "image": "ww2/ingame/stmereeglise_tacmap.jpg",
+   "world": {
+    "x0": -100000,
+    "x1": 100000,
+    "ytop": 60000,
+    "ybot": -60000
+   }
+  }
+ },
+ "stalingrad": {
+  "name": "Stalingrad",
+  "teams": [
+   "SOV",
+   "GER"
+  ]
+ },
+ "smolensk": {
+  "name": "Smolensk",
+  "teams": [
+   "SOV",
+   "GER"
+  ]
+ },
+ "tobruk": {
+  "name": "Tobruk",
+  "teams": [
+   "GB",
+   "GER"
+  ]
+ },
+ "utahbeach": {
+  "name": "Utah Beach",
+  "teams": [
+   "US",
+   "GER"
+  ]
+ }
+}

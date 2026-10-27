@@ -17,9 +17,15 @@ def data_uri(path: Path) -> str:
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
 
 
-def load_configs():
-    maps_cfg = json.loads((MAPS / "maps.json").read_text(encoding="utf-8"))
-    sp = json.loads((MAPS / "strongpoints.json").read_text(encoding="utf-8"))
+# each game has its own map list: Vietnam in maps/, Hell Let Loose (WW2) in maps/ww2/
+GAME_DIRS = {"hllv": MAPS, "ww2": MAPS / "ww2"}
+
+
+def load_configs(game: str = "hllv"):
+    d = GAME_DIRS[game]
+    maps_cfg = json.loads((d / "maps.json").read_text(encoding="utf-8"))
+    sp_file = d / "strongpoints.json"
+    sp = json.loads(sp_file.read_text(encoding="utf-8")) if sp_file.exists() else {}
     return maps_cfg, sp
 
 
@@ -30,12 +36,18 @@ def map_payload(map_id: str, maps_cfg=None, sp=None) -> dict | None:
         maps_cfg, sp = load_configs()
     base = map_id.split("_")[0]
     cfg = maps_cfg.get(base)
-    if not cfg:
+    if not isinstance(cfg, dict):
         return None
     info = (sp or {}).get(base, {})
+    teams = cfg.get("teams") or ["US", "NVA"]
     ingame = cfg.get("ingame")
     if ingame and (MAPS / ingame["image"]).exists():
         image, world, baked, note = MAPS / ingame["image"], ingame["world"], True, ""
+    elif not cfg.get("image") or not (MAPS / cfg["image"]).exists():
+        # listed, but no in-game screenshot compiled yet
+        return {"id": base, "name": info.get("name") or cfg.get("name") or base, "teams": teams, "unavailable": True,
+                "us_side": "left to right", "image": None, "world": {"x0": -100000, "x1": 100000, "ytop": 60000, "ybot": -60000},
+                "grid_baked": False, "note": "", "sectors": []}
     else:
         ext = cfg["extent"]
         image, world, baked = MAPS / cfg["image"], {"x0": -ext, "x1": ext, "ytop": ext, "ybot": -ext}, False
@@ -48,6 +60,7 @@ def map_payload(map_id: str, maps_cfg=None, sp=None) -> dict | None:
     return {
         "id": base,
         "name": info.get("name") or cfg.get("name") or base,
+        "teams": teams,
         "us_side": info.get("us_side", "left to right"),
         "image": data_uri(image),
         "world": world,

@@ -105,6 +105,12 @@
   #iconDel:hover { background: #e5483e; }
   #tip { position: absolute; pointer-events: none; background: rgba(15,18,16,.95); border: 1px solid var(--line);
     border-radius: 6px; padding: 5px 8px; font-size: 12px; display: none; white-space: nowrap; }
+  #unavail { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; z-index: 4; background: var(--bg); }
+  #unavail .box { text-align: center; border: 1px dashed var(--line); border-radius: 12px; padding: 28px 34px; max-width: 420px; background: var(--panel); }
+  #unavail b { display: block; font-size: 20px; letter-spacing: .02em; margin-bottom: 6px; }
+  #unavail span { color: var(--muted); }
+  #unavail .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+  body.na #tools, body.na #mapTools { display: none; }
   .brand { font-weight: 700; font-size: 15px; letter-spacing: .02em; padding: 6px 4px; }
   .gamebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -2px 0 10px; font-size: 12px; }
   .gamebar a { color: var(--muted); text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
@@ -130,14 +136,15 @@
 <header><nav class="nav" id="nav"><a href="/">7Cav Match Replays</a><a href="/hof">Servers Hall of fame</a><a class="on" href="/maps">Maps</a></nav></header>
 <div class="app">
 <aside>
-  <div class="gamebar"><a id="gamesLink" href="/maps">← Games</a><b>Hell Let Loose: Vietnam</b></div>
+  <div class="gamebar"><a id="gamesLink" href="/maps">← Games</a><b id="gameTitle">Hell Let Loose: Vietnam</b></div>
   <select id="mapSel"></select>
   <div class="note" id="mapNote"></div>
+  <div id="mapTools">
 
   <h2>Score</h2>
-  <div class="score"><span class="us">US <span id="scUS">0</span></span>
-    <span class="row"><button id="usGain" title="US takes a sector (Ctrl+→ or Ctrl+↑)">US ▶</button><button id="nvaGain" title="NVA takes a sector (Ctrl+← or Ctrl+↓)">◀ NVA</button></span>
-    <span class="nva"><span id="scNVA">0</span> NVA</span></div>
+  <div class="score"><span class="us"><span class="tmA">US</span> <span id="scUS">0</span></span>
+    <span class="row"><button id="usGain"><span class="tmA">US</span> ▶</button><button id="nvaGain">◀ <span class="tmB">NVA</span></button></span>
+    <span class="nva"><span id="scNVA">0</span> <span class="tmB">NVA</span></span></div>
   <div class="row" style="margin-top:6px">
     <button id="startPos">Match start (2–2)</button>
     <button id="randomize">Random layout</button>
@@ -148,7 +155,7 @@
   <div id="spgrid" class="spgrid"></div>
   <div class="spact" id="spact"></div>
   <div class="row" style="margin-top:6px"><button id="allSp" title="Every strongpoint active">All</button><button id="noneSp" title="No strongpoint active">None</button></div>
-  <div class="hint" style="margin-top:6px">Tiles: click to turn a strongpoint on or off (several per sector allowed). Numbers: sector owner, click to change (US → neutral → NVA).</div>
+  <div class="hint" style="margin-top:6px">Tiles: click to turn a strongpoint on or off (several per sector allowed). Numbers: sector owner, click to change (<span class="tmA">US</span> → neutral → <span class="tmB">NVA</span>).</div>
 
 
   <h2>Show</h2>
@@ -182,8 +189,10 @@
   <h2>Export</h2>
   <div class="row"><button id="png">Save as PNG</button><button id="link">Copy link</button></div>
   <div class="hint">Click a square above or a circle on the map to turn a strongpoint on or off · click inside a sector to change its owner · scroll to zoom · drag to move · double-click to reset the view.</div>
+  </div>
 </aside>
 <main>
+  <div id="unavail"><div class="box"><div class="tag" id="naGame"></div><b id="naName"></b><span>Map unavailable: no in-game screenshot compiled yet.</span></div></div>
   <canvas id="cv"></canvas>
   <div id="tools">
     <div class="grp" id="toolBtns">
@@ -223,6 +232,16 @@ const PUBLIC = /*__PUBLIC__*/false;
 const $ = id => document.getElementById(id);
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const OWN = { U: 'allies', A: 'axis', N: 'neutral' };
+const GAME = (DATA && DATA.game) || { id: 'hllv', title: 'Hell Let Loose: Vietnam', short: 'Vietnam' };
+// team names on this map: [allies (blue), axis (red)], e.g. US / NVA, US / GER, SOV / GER
+const TM = () => (M && M.teams) || ['US', 'NVA'];
+// asset and role labels are shared by every map of a game
+const SIDE = GAME.id === 'hllv' ? ['US', 'NVA'] : ['Allies', 'Axis'];
+function teamLabels() {
+  const [a, b] = TM();
+  document.querySelectorAll('.tmA').forEach(e => e.textContent = a); document.querySelectorAll('.tmB').forEach(e => e.textContent = b);
+  $('usGain').title = `${a} takes a sector (Ctrl+→ or Ctrl+↑)`; $('nvaGain').title = `${b} takes a sector (Ctrl+← or Ctrl+↓)`;
+}
 
 // ---------- icons (lock / bolt / shield), drawn in a 10x10 box ----------
 const ICON = {
@@ -262,6 +281,13 @@ function score() { return { us: st.owner.filter(o => o === 'U').length, nva: st.
 
 function loadMap(id, keepState) {
   M = mapById(id); $('mapSel').value = M.id;
+  document.body.classList.toggle('na', !!M.unavailable);
+  $('unavail').style.display = M.unavailable ? 'flex' : 'none';
+  if (M.unavailable) {
+    $('naGame').textContent = GAME.title; $('naName').textContent = M.name;
+    st = { map: M.id, active: [], owner: [] }; $('mapNote').style.display = 'none'; saveHash(); return;
+  }
+  teamLabels();
   if (!keepState || !st || st.map !== M.id) {
     st = { map: M.id, active: normActive(M), owner: M.sectors.map(() => 'N') };
     setScore(2, 2);
@@ -419,7 +445,7 @@ function drawKillZones(c) {
 }
 function kzAt(wx, wy) {
   if (!KZ.data) return null; const cs = KZ.data.cell, k = (Math.floor(wx / cs) * cs + cs / 2) + ',' + (Math.floor(wy / cs) * cs + cs / 2), q = kzCells().get(k);
-  return q && q[2] + q[3] ? `kill zone: ${q[2] + q[3]} death${q[2] + q[3] > 1 ? 's' : ''} (US ${q[2]}, NVA ${q[3]})` : null;
+  return q && q[2] + q[3] ? `kill zone: ${q[2] + q[3]} death${q[2] + q[3] > 1 ? 's' : ''} (${TM()[0]} ${q[2]}, ${TM()[1]} ${q[3]})` : null;
 }
 function label(c, x, y, text, icon, underline, z, faint) {
   text = text.toUpperCase();
@@ -459,6 +485,7 @@ function gridLabels(c, W2S_, ppc, bounds) {
 
 
 function render() {
+  if (!M || M.unavailable) return;
   const W = cv.width / DPR, H = cv.height / DPR;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); draw(ctx, W, H);
   if (typeof placeIconDel === 'function') placeIconDel();
@@ -479,9 +506,9 @@ function panel() {
   const usFirst = /left to right|top to bottom/.test(M.us_side || '');
   const g = $('spgrid'); g.className = 'spgrid' + (vert ? ' vert' : '');
   const head = si => { const o = st.owner[si], k = usOrder(M).indexOf(si) + 1;
-    return `<button class="sh ${o}" data-si="${si}" title="Sector ${k}: ${o === 'U' ? 'US' : o === 'A' ? 'NVA' : 'neutral'} — click to change">${k}</button>`; };
+    return `<button class="sh ${o}" data-si="${si}" title="Sector ${k}: ${o === 'U' ? TM()[0] : o === 'A' ? TM()[1] : 'neutral'} — click to change">${k}</button>`; };
   const tile = c => `<button class="tile ${isOn(c.si, c.j) ? 'on' : ''}" data-si="${c.si}" data-j="${c.j}" title="${esc(c.p.name)}">${esc(initials(c.p.name))}</button>`;
-  const capA = `<div class="cap ${usFirst ? 'us' : 'nva'}">${usFirst ? 'US HQ' : 'NVA HQ'}</div>`, capB = `<div class="cap ${usFirst ? 'nva' : 'us'}">${usFirst ? 'NVA HQ' : 'US HQ'}</div>`;
+  const capA = `<div class="cap ${usFirst ? 'us' : 'nva'}">${usFirst ? TM()[0] : TM()[1]} HQ</div>`, capB = `<div class="cap ${usFirst ? 'nva' : 'us'}">${usFirst ? TM()[1] : TM()[0]} HQ</div>`;
   let h = '';
   if (!vert) {   // columns: HQ · sectors · HQ ; rows: sector owner, then the lanes
     g.style.gridTemplateColumns = `18px repeat(${secs.length}, 1fr) 18px`;
@@ -639,7 +666,7 @@ $('link').onclick = async () => {
 
 // ---------- asset icons ----------
 const ICONS = {};
-for (const ic of (DATA && DATA.icons) || []) { const im = new Image(); im.onload = () => render(); im.src = ic.src; ICONS[ic.id] = { ...ic, img: im }; }
+for (const ic of (DATA && DATA.icons) || []) { const im = new Image(); im.onload = () => render(); im.src = ic.src; ICONS[ic.id] = { ...ic, label: ic.label.replace('(US)', `(${SIDE[0]})`).replace('(NVA)', `(${SIDE[1]})`), img: im }; }
 let iconSel = null;
 function iconScale() { return Math.max(0.55, Math.min(1, view.s * img.naturalWidth / 2600)); }   // small, like the in-game map markers
 function iconBox(sh) {   // screen rectangle of a placed icon
@@ -798,7 +825,7 @@ const ROLE_NAME = { armycommander: 'Commander', squadleader: 'Squad leader', rif
   for (const r of roles) {
     const im = new Image();
     im.onload = () => {
-      for (const [team, label, col] of [['us', 'US', css('--us')], ['nva', 'NVA', css('--nva')]]) {
+      for (const [team, label, col] of [['us', SIDE[0], css('--us')], ['nva', SIDE[1], css('--nva')]]) {
         const S = 40, cv2 = document.createElement('canvas'); cv2.width = cv2.height = S; const g = cv2.getContext('2d');
         g.fillStyle = col; g.beginPath(); g.arc(S / 2, S / 2, S / 2 - 1.5, 0, 7); g.fill();
         g.strokeStyle = r.id === 'armycommander' ? '#ffd23f' : '#fff'; g.lineWidth = 2; g.stroke();
@@ -889,7 +916,8 @@ function renderSaved() {
   $('saveUpd').style.display = curSaved ? '' : 'none';
   if (curSaved) $('saveUpd').textContent = 'Update “' + (curSaved.name.length > 22 ? curSaved.name.slice(0, 21) + '…' : curSaved.name) + '”';
   $('saveNew').textContent = curSaved ? 'Save as new' : 'Save';
-  $('savedList').innerHTML = SAVED.length ? SAVED.map(m => `<div class="sv ${curSaved && curSaved.id === m.id ? 'on' : ''}" data-id="${esc(m.id)}" title="Open this map">
+  const mine = SAVED.filter(m => DATA.maps.some(x => x.id === m.map && !x.unavailable));
+  $('savedList').innerHTML = mine.length ? mine.map(m => `<div class="sv ${curSaved && curSaved.id === m.id ? 'on' : ''}" data-id="${esc(m.id)}" title="Open this map">
       <div><b>${esc(m.name)}</b><span>${esc(mapName(m.map))} · ${new Date(m.updated).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${m.items} item${m.items === 1 ? '' : 's'}</span></div>
       <button data-del="${esc(m.id)}" title="Delete this saved map">✕</button></div>`).join('') : '<div class="hint" style="margin:0">Nothing saved yet.</div>';
   $('savedList').querySelectorAll('.sv').forEach(el => el.onclick = e => { if (!e.target.dataset.del) openSaved(el.dataset.id); });
@@ -920,7 +948,7 @@ async function doSave(asNew) {
   catch (err) { smsg('err', err.message); }
 }
 function initKZ() {
-  if (PUBLIC || !location.protocol.startsWith('http')) return;
+  if (PUBLIC || !location.protocol.startsWith('http') || GAME.id !== 'hllv') return;
   $('kzRow').style.display = '';
   try { $('tKZ').checked = localStorage.getItem('hll-maps-kz') === '1'; } catch {}
   const apply = () => { KZ.on = $('tKZ').checked; $('kzLeg').style.display = KZ.on ? 'flex' : 'none'; try { localStorage.setItem('hll-maps-kz', KZ.on ? '1' : '0'); } catch {}
@@ -941,11 +969,12 @@ async function initSaved() {
 }
 
 // ---------- start ----------
-if (PUBLIC) { $('nav').outerHTML = '<div class="brand">HLL Maps<small>plan, draw, export</small></div>'; document.title = 'HLL Maps · Vietnam'; $('gamesLink').href = '/'; }
+if (PUBLIC) { $('nav').outerHTML = '<div class="brand">HLL Maps<small>plan, draw, export</small></div>'; document.title = 'HLL Maps · ' + GAME.short; $('gamesLink').href = '/'; }
 else if (!location.protocol.startsWith('http')) { $('nav').innerHTML = '<a class="on">Maps</a>'; $('gamesLink').style.display = 'none'; }
 if (!DATA) { document.body.innerHTML = '<p style="padding:24px">No map data. Build with: python recorder/tools/build_tacmap.py</p>'; }
 else {
-  $('mapSel').innerHTML = DATA.maps.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  $('gameTitle').textContent = GAME.title; if (!PUBLIC) document.title = 'Maps · ' + GAME.short;
+  $('mapSel').innerHTML = DATA.maps.map(m => `<option value="${m.id}">${esc(m.name)}${m.unavailable ? ' — map unavailable' : ''}</option>`).join('');
   $('mapSel').onchange = () => loadMap($('mapSel').value);
   const fromHash = readHash();
   if (fromHash) { st = fromHash; $('mapSel').value = st.map; loadMap(st.map, true); } else loadMap(DATA.default || DATA.maps[0].id);

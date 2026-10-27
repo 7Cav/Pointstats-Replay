@@ -4,7 +4,8 @@ Usage, from the project folder:
   python recorder/tools/build_tacmap.py
 
 Reads maps/maps.json, maps/strongpoints.json and the map images, writes
-data/tacmap.html. Open it in any browser; no server needed.
+data/tacmap.html (Vietnam); the same from maps/ww2/ for data/tacmap_ww2.html
+(Hell Let Loose WW2, maps without screenshots listed as unavailable). Open it in any browser; no server needed.
 
 For each map, a base made from in-game screenshots (the "ingame" entry in
 maps.json, grid included) is used when it exists. Otherwise the plain top-down
@@ -20,33 +21,42 @@ from mapdata import MAPS, data_uri, load_configs, map_payload  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / "web" / "tacmap.html"
-OUT = ROOT / "data" / "tacmap.html"
+OUTS = {"hllv": ROOT / "data" / "tacmap.html", "ww2": ROOT / "data" / "tacmap_ww2.html"}
+OUT = OUTS["hllv"]
+GAMES = {"hllv": {"id": "hllv", "title": "Hell Let Loose: Vietnam", "short": "Vietnam", "default": "wdeve"},
+         "ww2": {"id": "ww2", "title": "Hell Let Loose (WW2)", "short": "WW2", "default": "stmereeglise"}}
+# assets and roles that only exist in Vietnam
+VIETNAM_ONLY = {"tunnel", "us-boat", "nva-boat", "transport-helicopter", "supply-helicopter"}
+VIETNAM_ROLES = {"helicopterpilot", "helicopterlogisticsofficer"}
 
 
-def main() -> None:
-    maps_cfg, sp = load_configs()
-    out_maps = [m for m in (map_payload(mid, maps_cfg, sp) for mid in sp) if m]
+def main(game: str = "hllv") -> None:
+    maps_cfg, sp = load_configs(game)
+    order = maps_cfg.get("_order") or list(sp)
+    out_maps = [m for m in (map_payload(mid, maps_cfg, sp) for mid in order) if m]
     icons = []
     manifest = MAPS / "icons" / "icons.json"
     if manifest.exists():
         for ic in json.loads(manifest.read_text(encoding="utf-8"))["icons"]:
             f = MAPS / "icons" / ic["file"]
-            if f.exists():
+            if f.exists() and not (game != "hllv" and ic["id"] in VIETNAM_ONLY):
                 icons.append({"id": ic["id"], "label": ic["label"], "group": ic["group"], "src": data_uri(f)})
     # role icons (white on transparent, the same files as the replays): placed in blue or red in the page
     roles = []
     role_dir = MAPS / "icons" / "roles"
     if (role_dir / "roles.json").exists():
         for role, f in json.loads((role_dir / "roles.json").read_text(encoding="utf-8"))["roles"].items():
-            if (role_dir / f).exists():
+            if (role_dir / f).exists() and not (game != "hllv" and role in VIETNAM_ROLES):
                 roles.append({"id": role, "src": data_uri(role_dir / f)})
-    data = {"default": "wdeve", "maps": out_maps, "icons": icons, "roles": roles}
+    data = {"default": GAMES[game]["default"], "game": GAMES[game], "maps": out_maps, "icons": icons, "roles": roles}
+    out = OUTS[game]
     html = TEMPLATE.read_text(encoding="utf-8").replace(
         "/*__TACMAP__*/null", json.dumps(data, ensure_ascii=False, separators=(",", ":")))
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(html, encoding="utf-8")
-    print(f"Tactical map written: {OUT}  ({OUT.stat().st_size / 1e6:.1f} MB, {len(out_maps)} maps)")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html, encoding="utf-8")
+    print(f"Tactical map written: {out}  ({out.stat().st_size / 1e6:.1f} MB, {len(out_maps)} maps)")
 
 
 if __name__ == "__main__":
-    main()
+    for g in (sys.argv[1:] or GAMES):
+        main(g)

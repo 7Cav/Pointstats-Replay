@@ -6,7 +6,7 @@ Usage, from the project folder:
 Pages:
   /                         home: the servers, then each server's matches
   /replay/<server>/<match>  the replay (add ?download=1 to save it as one .html file)
-  /maps                     Maps: pick a game, then /maps/hllv (Vietnam tactical map) or /maps/ww2 (coming soon)
+  /maps                     Maps: pick a game, then /maps/hllv (Vietnam tactical map) or /maps/ww2 (WW2 tactical map)
   /hof                      Servers Hall of fame: stats over every recorded match
   /api/mymaps               the maps each user saved from Maps (data/usermaps/<login>.json)
 
@@ -122,7 +122,7 @@ def storage_report() -> dict:
         "servers": sorted(servers.values(), key=lambda v: v["server"]),
         "recordings": sum(r["bytes"] for r in matches),
         "caches": {"Replay pages (rebuilt when needed)": size(CACHE), "Hall of fame summaries": size(data_root / "summaries"),
-                   "Maps page": size(data_root / "tacmap.html")},
+                   "Maps pages": size(data_root / "tacmap.html") + size(data_root / "tacmap_ww2.html")},
         "saved_maps": size(USERMAPS),
         "disk": {"total": disk.total, "free": disk.free},
         "keep": int(ENV.get("KEEP_MATCHES", 0) or 0),
@@ -207,18 +207,18 @@ def reload_builders() -> None:
         _loaded[f.name] = f.stat().st_mtime
 
 
-def tacmap_html() -> bytes:
-    """The maps page, rebuilt when the page template or the map data changed."""
-    out = build_tacmap.OUT
-    sources = [build_tacmap.TEMPLATE, ROOT / "maps" / "maps.json", ROOT / "maps" / "strongpoints.json"]
-    sources += list((ROOT / "maps" / "ingame").glob("*")) + list((ROOT / "maps" / "icons").glob("*"))
-    newest = max(p.stat().st_mtime for p in sources if p.exists())
+def tacmap_html(game: str = "hllv") -> bytes:
+    """The maps page of one game, rebuilt when the page template or the map data changed."""
+    out = build_tacmap.OUTS[game]
+    d = ROOT / "maps" if game == "hllv" else ROOT / "maps" / game
+    sources = [build_tacmap.TEMPLATE, d / "maps.json", d / "strongpoints.json"]
+    sources += list((d / "ingame").glob("*")) + list((ROOT / "maps" / "icons").glob("*"))
     sources += [ROOT / "recorder" / "tools" / "build_tacmap.py", ROOT / "recorder" / "tools" / "mapdata.py"]
     newest = max(p.stat().st_mtime for p in sources if p.exists())
     if not out.exists() or out.stat().st_mtime < newest:
         with _lock:
             reload_builders()
-            build_tacmap.main()
+            build_tacmap.main(game)
     return out.read_bytes()
 
 
@@ -231,14 +231,15 @@ def page_bytes(name: str, public: bool) -> bytes:
     return html.replace(b"/*__PUBLIC__*/false", b"true", 1) if public else html
 
 
-def public_tacmap_html() -> bytes:
+def public_tacmap_html(game: str = "hllv") -> bytes:
     """The same maps page for the public address: no login, no saving, no links to the private pages."""
-    html = tacmap_html()
-    key = (len(html), build_tacmap.OUT.stat().st_mtime)
-    if _public_cache.get("key") != key:
-        _public_cache["html"] = html.replace(b"/*__PUBLIC__*/false", b"true", 1)
-        _public_cache["key"] = key
-    return _public_cache["html"]
+    html = tacmap_html(game)
+    key = (len(html), build_tacmap.OUTS[game].stat().st_mtime)
+    c = _public_cache.setdefault(game, {})
+    if c.get("key") != key:
+        c["html"] = html.replace(b"/*__PUBLIC__*/false", b"true", 1)
+        c["key"] = key
+    return c["html"]
 
 
 # ---- maps saved by the users (Maps) ------------------------------------------
@@ -321,7 +322,7 @@ class PublicHandler(BaseHTTPRequestHandler):
             if path == "/hllv":
                 return self.send(200, public_tacmap_html(), "text/html; charset=utf-8")
             if path == "/ww2":
-                return self.send(200, page_bytes("coming_soon.html", True), "text/html; charset=utf-8")
+                return self.send(200, public_tacmap_html("ww2"), "text/html; charset=utf-8")
             if path == "/maps":
                 self.send_response(301)
                 self.send_header("Location", "/")
@@ -492,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["maps", "hllv"]:
                 return self.send(200, tacmap_html(), "text/html; charset=utf-8")
             if parts == ["maps", "ww2"]:
-                return self.send(200, page_bytes("coming_soon.html", False), "text/html; charset=utf-8")
+                return self.send(200, tacmap_html("ww2"), "text/html; charset=utf-8")
             return self.not_found()
         except (BrokenPipeError, ConnectionResetError):
             pass
