@@ -76,6 +76,19 @@
   .cand.on { color: var(--text); font-weight: 600; }
   .cand input { margin: 0; accent-color: var(--accent); }
   .cand.none i { color: var(--faint); }
+  /* strongpoint picker: one square per strongpoint, laid out like the map */
+  .spgrid { display: grid; gap: 6px; padding: 8px; background: #151916; border: 1px solid var(--line); border-radius: 8px; }
+  .spgrid .sq { aspect-ratio: 1; border-radius: 3px; background: #4a4d4a; cursor: pointer; border: 0; padding: 0; min-width: 0; transition: background .1s; }
+  .spgrid .sq:hover { outline: 2px solid #9aa39b; }
+  .spgrid .sq.on { background: #15901f; }
+  .spgrid .sq.on:hover { outline-color: #8be08f; }
+  .spgrid .hatch { aspect-ratio: 1; border-radius: 3px; background: repeating-linear-gradient(135deg, #3a3d3a 0 5px, #2a2d2a 5px 10px); }
+  .spgrid.vert .hatch { aspect-ratio: auto; }
+  .spact { color: var(--muted); font-size: 12px; margin: 6px 2px 0; min-height: 1em; }
+  .owners { display: grid; gap: 4px; margin-top: 8px; }
+  .owners .orow { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .kzleg { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 11.5px; margin: 2px 0 0 22px; }
+  .kzleg i { display: inline-block; width: 60px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, rgba(255,214,10,.35), rgba(255,149,0,.7), rgba(255,59,48,.95)); }
   .toggles label { display: flex; gap: 7px; align-items: center; padding: 2px 0; color: var(--muted); cursor: pointer; }
   .hint { color: var(--faint); font-size: 12px; margin-top: 10px; }
   .note { color: var(--muted); font-size: 12px; background: #1d221e; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; margin-top: 8px; }
@@ -123,20 +136,24 @@
   <div class="row" style="margin-top:6px">
     <button id="startPos">Match start (2–2)</button>
     <button id="randomize">Random layout</button>
-    <button id="noneAll" title="No strongpoint picked in any sector">No strongpoint</button>
     <button id="resetAll" title="Back to a clean map: match start (2–2), default strongpoints, no drawings or objects, view reset">⟲ Reset map</button>
   </div>
 
-  <h2>Sectors &amp; active strongpoints</h2>
-  <div id="sectors"></div>
+  <h2>Active strongpoints</h2>
+  <div id="spgrid" class="spgrid"></div>
+  <div class="spact" id="spact"></div>
+  <div class="row" style="margin-top:6px"><button id="allSp" title="Every strongpoint active">All</button><button id="noneSp" title="No strongpoint active">None</button></div>
+  <h2>Sector owners</h2>
+  <div class="owners" id="sectors"></div>
 
   <h2>Show</h2>
   <div class="toggles">
     <label><input type="checkbox" id="tTint" checked> Sector colours</label>
     <label><input type="checkbox" id="tNames" checked> Strongpoint names</label>
     <label><input type="checkbox" id="tCircles" checked> Capture circles</label>
-    <label title="Every strongpoint of every sector, drawn like the active ones (no need to pick one per sector)"><input type="checkbox" id="tAll"> All strongpoints, all active</label>
     <label title="The strongpoints that are not picked, as dashed circles"><input type="checkbox" id="tOthers"> Other possible strongpoints (dashed)</label>
+    <label id="kzRow" style="display:none" title="Where players died most often around the active strongpoints, from the 7Cav matches recorded on this map"><input type="checkbox" id="tKZ"> Frequent kill zones (7Cav matches)</label>
+    <div class="kzleg" id="kzLeg" style="display:none"><i></i><span id="kzInfo"></span></div>
     <label title="Lines between the sectors and the strongpoint areas that run up and down the map"><input type="checkbox" id="tBoundsV"> Sector lines: vertical</label>
     <label title="Lines between the sectors and the strongpoint areas that run across the map"><input type="checkbox" id="tBoundsH"> Sector lines: horizontal</label>
   </div>
@@ -159,7 +176,7 @@
 
   <h2>Export</h2>
   <div class="row"><button id="png">Save as PNG</button><button id="link">Copy link</button></div>
-  <div class="hint">Click a circle to make it the active strongpoint · click inside a sector to change its owner · scroll to zoom · drag to move · double-click to reset the view.</div>
+  <div class="hint">Click a square above or a circle on the map to turn a strongpoint on or off · click inside a sector to change its owner · scroll to zoom · drag to move · double-click to reset the view.</div>
 </aside>
 <main>
   <canvas id="cv"></canvas>
@@ -229,12 +246,19 @@ function setScore(us, nva) {
   us = Math.max(0, Math.min(n, us)); nva = Math.max(0, Math.min(n - us, nva));
   order.forEach((si, k) => st.owner[si] = k < us ? 'U' : (k >= n - nva ? 'A' : 'N'));
 }
+// st.active[si] = list of the active strongpoints of that sector (several, or none, are allowed)
+const actOf = si => st.active[si] || [];
+const isOn = (si, j) => actOf(si).includes(j);
+function toggleSp(si, j) { const a = actOf(si); st.active[si] = a.includes(j) ? a.filter(x => x !== j) : [...a, j].sort(); }
+const normActive = (m, a) => m.sectors.map((s, i) => { const v = a ? a[i] : 1;
+  const l = Array.isArray(v) ? v : (v == null ? [1] : v < 0 ? [] : [v]);
+  return [...new Set(l.map(Number).filter(j => j >= 0 && j < s.strongpoints.length))].sort(); });
 function score() { return { us: st.owner.filter(o => o === 'U').length, nva: st.owner.filter(o => o === 'A').length }; }
 
 function loadMap(id, keepState) {
   M = mapById(id); $('mapSel').value = M.id;
   if (!keepState || !st || st.map !== M.id) {
-    st = { map: M.id, active: M.sectors.map(() => 1), owner: M.sectors.map(() => 'N') };
+    st = { map: M.id, active: normActive(M), owner: M.sectors.map(() => 'N') };
     setScore(2, 2);
   }
   $('mapNote').textContent = M.note || '';
@@ -244,6 +268,7 @@ function loadMap(id, keepState) {
   img.src = M.image;
   panel();
   if (typeof defaultName === 'function') defaultName();
+  if (KZ.on) loadKZ();
 }
 
 // ---------- coordinates ----------
@@ -314,18 +339,18 @@ function draw(c, W, H, forExport) {
 
   gridLabels(c, W2S, ppc, M.grid_baked ? M.world : { x0: -100000, x1: 100000, ytop: 100000, ybot: -100000 });
 
-  const allSp = $('tAll').checked;
+  if (KZ.on && KZ.data) drawKillZones(c);
   // other possible strongpoints (faint)
-  if ($('tOthers').checked && !allSp) M.sectors.forEach((s, si) => s.strongpoints.forEach((p, k) => {
-    if (k === st.active[si]) return;
+  if ($('tOthers').checked) M.sectors.forEach((s, si) => s.strongpoints.forEach((p, k) => {
+    if (isOn(si, k)) return;
     const [x, y] = W2S(p.x, p.y), r = p.r * ppc;
     c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.2; c.setLineDash([4, 4]);
     c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.setLineDash([]);
     if ($('tNames').checked) label(c, x, y - r * 0.15, p.name, null, 'rgba(255,255,255,.65)', z * 0.85, true);
   }));
 
-  // active strongpoints (or every strongpoint with "All strongpoints, all active")
-  M.sectors.forEach((s, si) => (allSp ? s.strongpoints : [s.strongpoints[st.active[si]]]).forEach(p => {
+  // active strongpoints
+  M.sectors.forEach((s, si) => actOf(si).map(j => s.strongpoints[j]).forEach(p => {
     if (!p) return;
     const [x, y] = W2S(p.x, p.y), r = p.r * ppc, state = sectorState(si);
     if ($('tCircles').checked) {
@@ -358,6 +383,38 @@ function drawGarrisonZones(c) {
     c.globalAlpha = close ? 0.16 : 0.1; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
     c.strokeStyle = col; c.lineWidth = close ? 2.2 : 1.6; c.setLineDash([7, 5]); c.stroke(); c.restore();
   }
+}
+// ---------- frequent kill zones (private site only): deaths around the active strongpoints in recorded matches
+const KZ = { on: false, data: null, map: null, max: 1 };
+async function loadKZ() {
+  if (!KZ.on || KZ.map === M.id) return; KZ.map = M.id; KZ.data = null; $('kzInfo').textContent = 'loading…';
+  try { const r = await fetch('/api/killzones?map=' + encodeURIComponent(M.id), { credentials: 'same-origin' }); if (!r.ok) throw 0;
+    KZ.data = await r.json(); } catch { $('kzInfo').textContent = 'not available'; return; }
+  kzInfo(); render();
+}
+function kzCells() {   // cells around the active points, summed over those points
+  const out = new Map(); if (!KZ.data) return out;
+  M.sectors.forEach((s, si) => actOf(si).forEach(j => { const P = KZ.data.points[s.strongpoints[j].name]; if (!P) return;
+    for (const [x, y, us, nva] of P.cells) { const k = x + ',' + y, c = out.get(k) || [x, y, 0, 0, P.matches]; c[2] += us; c[3] += nva; out.set(k, c); } }));
+  return out;
+}
+function kzInfo() {
+  if (!KZ.data) return; const pts = M.sectors.flatMap((s, si) => actOf(si).map(j => KZ.data.points[s.strongpoints[j].name])).filter(Boolean);
+  $('kzInfo').textContent = KZ.data.matches ? `deaths · ${KZ.data.matches} match${KZ.data.matches > 1 ? 'es' : ''} on this map${pts.length ? '' : ', none with these points active'}` : 'no match recorded on this map yet';
+}
+function drawKillZones(c) {
+  const cells = [...kzCells().values()]; if (!cells.length) return;
+  const tot = cells.map(q => q[2] + q[3]), max = Math.max(...tot), half = KZ.data.cell / 2;
+  for (const q of cells) {
+    const n = q[2] + q[3]; if (n < 2) continue; const f = Math.sqrt(n / max);
+    const [a, b] = [W2S(q[0] - half, q[1] + half), W2S(q[0] + half, q[1] - half)];
+    c.fillStyle = f > 0.66 ? `rgba(255,59,48,${0.35 + 0.55 * f})` : f > 0.33 ? `rgba(255,149,0,${0.25 + 0.5 * f})` : `rgba(255,214,10,${0.15 + 0.5 * f})`;
+    c.fillRect(a[0], a[1], b[0] - a[0] + 0.5, b[1] - a[1] + 0.5);
+  }
+}
+function kzAt(wx, wy) {
+  if (!KZ.data) return null; const cs = KZ.data.cell, k = (Math.floor(wx / cs) * cs + cs / 2) + ',' + (Math.floor(wy / cs) * cs + cs / 2), q = kzCells().get(k);
+  return q && q[2] + q[3] ? `kill zone: ${q[2] + q[3]} death${q[2] + q[3] > 1 ? 's' : ''} (US ${q[2]}, NVA ${q[3]})` : null;
 }
 function label(c, x, y, text, icon, underline, z, faint) {
   text = text.toUpperCase();
@@ -406,20 +463,30 @@ function render() {
 
 // ---------- side panel ----------
 function panel() {
+  // squares laid out like the map: columns and rows from the strongpoint areas
+  const cells = []; M.sectors.forEach((s, si) => s.strongpoints.forEach((p, j) => {
+    const z = p.zone, cx = z ? (z[0][0] + z[1][0]) / 2 : p.x, cy = z ? (z[0][1] + z[1][1]) / 2 : p.y; cells.push({ si, j, p, cx, cy }); }));
+  const snap = v => Math.round(v / 1000);
+  const xs = [...new Set(cells.map(c => snap(c.cx)))].sort((a, b) => a - b), ys = [...new Set(cells.map(c => snap(c.cy)))].sort((a, b) => b - a);
+  const vert = (M.world.ytop - M.world.ybot) > (M.world.x1 - M.world.x0);
+  const nc = xs.length + (vert ? 2 : 0), nr = ys.length + (vert ? 0 : 2);
+  const g = $('spgrid'); g.className = 'spgrid' + (vert ? ' vert' : ''); g.style.gridTemplateColumns = `repeat(${nc}, 1fr)`;
+  let h = '';
+  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+    const rr = vert ? r : r - 1, cc = vert ? c - 1 : c;
+    const cell = rr >= 0 && rr < ys.length && cc >= 0 && cc < xs.length && cells.find(q => snap(q.cx) === xs[cc] && snap(q.cy) === ys[rr]);
+    h += cell ? `<button class="sq ${isOn(cell.si, cell.j) ? 'on' : ''}" data-si="${cell.si}" data-j="${cell.j}" title="${esc(cell.p.name)}"></button>` : '<div class="hatch"></div>';
+  }
+  g.innerHTML = h;
+  g.querySelectorAll('.sq').forEach(b => b.onclick = () => { toggleSp(+b.dataset.si, +b.dataset.j); panel(); render(); });
+  const names = M.sectors.flatMap((s, si) => actOf(si).map(j => s.strongpoints[j].name));
+  $('spact').textContent = names.length ? names.join(' · ') : 'No active strongpoint';
+  if (typeof KZ !== 'undefined' && KZ.on) kzInfo();
   const order = usOrder(M);
-  $('sectors').innerHTML = order.map((si, k) => {
-    const s = M.sectors[si];
-    const o = st.owner[si];
-    return `<div class="sector"><div class="sector-head"><b>Sector ${k + 1}${k === 0 ? ' (US side)' : k === order.length - 1 ? ' (NVA side)' : ''}</b>
-      <span class="owner" data-si="${si}">
-        <button class="${o === 'U' ? 'on us' : ''}" data-o="U">US</button><button class="${o === 'N' ? 'on neu' : ''}" data-o="N">–</button><button class="${o === 'A' ? 'on nva' : ''}" data-o="A">NVA</button>
-      </span></div>
-      ${s.strongpoints.map((p, j) => `<label class="cand ${st.active[si] === j ? 'on' : ''}"><input type="radio" name="s${si}" data-si="${si}" data-j="${j}" ${st.active[si] === j ? 'checked' : ''}>${esc(p.name)}</label>`).join('')}
-      <label class="cand none ${st.active[si] < 0 ? 'on' : ''}"><input type="radio" name="s${si}" data-si="${si}" data-j="-1" ${st.active[si] < 0 ? 'checked' : ''}><i>None</i></label>
-    </div>`;
-  }).join('');
+  $('sectors').innerHTML = order.map((si, k) => { const o = st.owner[si];
+    return `<div class="orow"><span>Sector ${k + 1}${k === 0 ? ' (US side)' : k === order.length - 1 ? ' (NVA side)' : ''}</span><span class="owner" data-si="${si}">
+      <button class="${o === 'U' ? 'on us' : ''}" data-o="U">US</button><button class="${o === 'N' ? 'on neu' : ''}" data-o="N">–</button><button class="${o === 'A' ? 'on nva' : ''}" data-o="A">NVA</button></span></div>`; }).join('');
   $('sectors').querySelectorAll('.owner button').forEach(b => b.onclick = () => { st.owner[+b.parentNode.dataset.si] = b.dataset.o; panel(); render(); });
-  $('sectors').querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { st.active[+r.dataset.si] = +r.dataset.j; panel(); render(); });
 }
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 
@@ -475,7 +542,7 @@ window.addEventListener('mouseup', e => {
   if (iconDrag) { iconDrag = null; cv.classList.remove('drag'); saveDrawings(); render(); return; }
   if (drag && !drag.moved) {
     const r = cv.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top);
-    if (h && h.j !== undefined && h.j !== st.active[h.si]) st.active[h.si] = h.j;
+    if (h && h.j !== undefined) toggleSp(h.si, h.j);
     else if (h) st.owner[h.si] = { U: 'N', N: 'A', A: 'U' }[st.owner[h.si]];
     if (h) { panel(); render(); }
   }
@@ -499,7 +566,8 @@ window.addEventListener('mousemove', e => {
     if (/garrison/.test(iconHover.id)) { const tm = iconHover.id.slice(0, 3), [hx, hy] = iconHover.p[0];
       const d = shapes().filter(sh => sh !== iconHover && sh.t === 'icon' && /garrison/.test(sh.id) && sh.id.slice(0, 3) === tm).map(sh => Math.hypot(sh.p[0][0] - hx, sh.p[0][1] - hy) / 100);
       if (d.length) { const m = Math.min(...d); html += ` · nearest garrison ${Math.round(m)} m${m < 200 ? ' <b style="color:#ff6b61">(under 200 m)</b>' : ''}`; } } }
-  else if (h && h.p) html += ` · ${esc(h.p.name)}${$('tAll').checked ? '' : h.j === st.active[h.si] ? ' (active)' : ' — click to make active'}`;
+  else if (h && h.p) html += ` · ${esc(h.p.name)}${isOn(h.si, h.j) ? ' (active) — click to turn off' : ' — click to make active'}`;
+  else if (KZ.on && KZ.data && !h) { const kz = kzAt(wx, wy); if (kz) html += ` · ${kz}`; }
   else if (h) html += ` · sector ${usOrder(M).indexOf(h.si) + 1} — click to change owner`;
   tip.innerHTML = html; tip.style.display = html ? 'block' : 'none'; tip.style.left = (mx + 14) + 'px'; tip.style.top = (my + 12) + 'px';
 });
@@ -521,22 +589,20 @@ function gain(team) {
 }
 $('usGain').onclick = () => gain('U'); $('nvaGain').onclick = () => gain('A');
 $('startPos').onclick = () => { setScore(2, 2); panel(); render(); };
-$('randomize').onclick = () => { st.active = M.sectors.map(s => Math.floor(Math.random() * s.strongpoints.length)); panel(); render(); };
+$('randomize').onclick = () => { st.active = M.sectors.map(s => [Math.floor(Math.random() * s.strongpoints.length)]); panel(); render(); };
+$('allSp').onclick = () => { st.active = M.sectors.map(s => s.strongpoints.map((p, j) => j)); panel(); render(); };
+$('noneSp').onclick = () => { st.active = M.sectors.map(() => []); panel(); render(); };
 ['tTint', 'tNames', 'tCircles', 'tOthers', 'tDraw'].forEach(id => $(id).onchange = render);
 try { $('tGarZone').checked = localStorage.getItem('hll-maps-garzone') === '1'; } catch {}
 $('tGarZone').onchange = () => { try { localStorage.setItem('hll-maps-garzone', $('tGarZone').checked ? '1' : '0'); } catch {} render(); };
 ['tBoundsV', 'tBoundsH'].forEach(id => { try { $(id).checked = localStorage.getItem('hll-maps-' + id) === '1'; } catch {}
   $(id).onchange = () => { try { localStorage.setItem('hll-maps-' + id, $(id).checked ? '1' : '0'); } catch {} render(); }; });
-$('tAll').onchange = () => { try { localStorage.setItem('hll-maps-allsp', $('tAll').checked ? '1' : '0'); } catch {} render(); };
-try { $('tAll').checked = localStorage.getItem('hll-maps-allsp') === '1'; } catch {}
-$('noneAll').onclick = () => { st.active = M.sectors.map(() => -1); panel(); render(); };
 $('resetAll').onclick = () => {
   const n = shapes().length;
   if (!confirm(`Reset ${M.name}? Sectors back to the match start (2–2), default strongpoints${n ? `, and the ${n} drawing${n > 1 ? 's' : ''} and object${n > 1 ? 's' : ''} on this map are deleted` : ''}.`)) return;
-  st = { map: M.id, active: M.sectors.map(() => 1), owner: M.sectors.map(() => 'N') }; setScore(2, 2);
+  st = { map: M.id, active: normActive(M), owner: M.sectors.map(() => 'N') }; setScore(2, 2);
   DRAW[M.id] = []; saveDrawings(); selIcon = null; cur = null;
   if (typeof curSaved !== 'undefined' && curSaved) { curSaved = null; nameTouched = false; if (typeof renderSaved === 'function') renderSaved(); if (typeof defaultName === 'function') defaultName(); }
-  $('tAll').checked = false; try { localStorage.setItem('hll-maps-allsp', '0'); } catch {}
   setTool('move'); panel(); fit(); render();
 };
 $('png').onclick = () => {
@@ -773,7 +839,7 @@ window.addEventListener('keydown', e => {
 });
 
 // ---------- shareable state in the URL ----------
-function stateHash() { return `#map=${st.map}&sp=${st.active.map(a => a < 0 ? 'x' : a).join('')}&own=${st.owner.join('')}${$('tAll').checked ? '&all=1' : ''}`; }
+function stateHash() { return `#map=${st.map}&sp=${st.active.map(a => a.length ? a.join('') : 'x').join('.')}&own=${st.owner.join('')}`; }
 // Some previews (sandboxed frames) refuse history changes: then the state simply isn't kept in the address
 let canSetHash = true;
 function saveHash() {
@@ -783,8 +849,10 @@ function saveHash() {
 function readHash() {
   let p; try { p = new URLSearchParams(location.hash.slice(1)); } catch { return null; } const id = p.get('map'); if (!id) return null;
   const m = mapById(id), sp = p.get('sp') || '', own = p.get('own') || '';
-  if (p.get('all') === '1') $('tAll').checked = true;
-  return { map: m.id, active: m.sectors.map((s, i) => sp[i] === 'x' ? -1 : Math.min(s.strongpoints.length - 1, +sp[i] || 0)), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
+  // new links: one group per sector, separated by dots (e.g. 1.02.x); old links: one digit per sector
+  let act = sp.includes('.') ? sp.split('.').map(g => g === 'x' ? [] : g.split('').map(Number)) : m.sectors.map((s, i) => sp[i] === 'x' ? [] : [+sp[i] || 0]);
+  if (p.get('all') === '1') act = m.sectors.map(s => s.strongpoints.map((q, j) => j));
+  return { map: m.id, active: normActive(m, act), owner: m.sectors.map((s, i) => 'UNA'.includes(own[i]) ? own[i] : 'N') };
 }
 
 // ---------- saved maps (Maps, logged-in users only) ----------
@@ -822,19 +890,26 @@ async function openSaved(id) {
   const now = DRAW[m.map] || [];
   if (now.length && JSON.stringify(now) !== JSON.stringify(m.shapes) && !confirm(`Opening “${m.name}” replaces the drawings now on ${mapName(m.map)} in this browser. Continue?`)) return;
   const map = mapById(m.map);
-  st = { map: map.id, active: map.sectors.map((s, i) => m.active[i] < 0 ? -1 : Math.min(s.strongpoints.length - 1, Math.max(0, m.active[i] ?? 1))), owner: map.sectors.map((s, i) => m.owner[i] || 'N') };
+  st = { map: map.id, active: m.all ? map.sectors.map(s => s.strongpoints.map((q, j) => j)) : normActive(map, m.active), owner: map.sectors.map((s, i) => m.owner[i] || 'N') };
   DRAW[map.id] = JSON.parse(JSON.stringify(m.shapes || [])); saveDrawings();
-  if (m.all !== undefined) $('tAll').checked = !!m.all;
   curSaved = { id: m.id, name: m.name }; $('saveName').value = m.name;
   $('mapSel').value = map.id; loadMap(map.id, true);
   renderSaved(); smsg('', `Opened “${m.name}”.`);
 }
 async function doSave(asNew) {
   const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return smsg('err', 'Give the map a name.'); }
-  const body = { name, map: st.map, active: st.active, owner: st.owner, all: $('tAll').checked, shapes: DRAW[st.map] || [] };
+  const body = { name, map: st.map, active: st.active, owner: st.owner, shapes: DRAW[st.map] || [] };
   if (!asNew && curSaved) body.id = curSaved.id;
   try { const r = await api('/api/mymaps', body); curSaved = { id: r.id, name: r.name }; await loadSaved(); smsg('ok', asNew || !body.id ? 'Saved.' : 'Updated.'); }
   catch (err) { smsg('err', err.message); }
+}
+function initKZ() {
+  if (PUBLIC || !location.protocol.startsWith('http')) return;
+  $('kzRow').style.display = '';
+  try { $('tKZ').checked = localStorage.getItem('hll-maps-kz') === '1'; } catch {}
+  const apply = () => { KZ.on = $('tKZ').checked; $('kzLeg').style.display = KZ.on ? 'flex' : 'none'; try { localStorage.setItem('hll-maps-kz', KZ.on ? '1' : '0'); } catch {}
+    if (KZ.on) { loadKZ(); kzInfo(); } render(); };
+  $('tKZ').onchange = apply; apply();
 }
 async function initSaved() {
   if (PUBLIC || !location.protocol.startsWith('http')) return;
@@ -859,7 +934,7 @@ else {
   const fromHash = readHash();
   if (fromHash) { st = fromHash; $('mapSel').value = st.map; loadMap(st.map, true); } else loadMap(DATA.default || DATA.maps[0].id);
   window.addEventListener('resize', resize); resize();
-  initSaved();
+  initSaved(); initKZ();
 }
 </script>
 <script>if (location.protocol.startsWith("http") && !PUBLIC) { const sc = document.createElement("script"); sc.src = "/auth.js"; document.body.appendChild(sc); }</script>

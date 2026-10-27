@@ -46,6 +46,7 @@ from hllrec.auth import Auth, AuthError, ROLES, check_password  # noqa: E402
 import build_replay  # noqa: E402
 import build_tacmap  # noqa: E402
 import hof  # noqa: E402
+import killzones  # noqa: E402
 
 log = logging.getLogger("web")
 ENV = _read_env_file()
@@ -189,18 +190,19 @@ _loaded = {}
 
 def reload_builders() -> None:
     """Pick up changes to the builder code without restarting the website."""
-    global build_replay, build_tacmap, hof
+    global build_replay, build_tacmap, hof, killzones
     import importlib
     import mapdata
-    for mod in (mapdata, build_replay, build_tacmap, hof):
+    for mod in (mapdata, build_replay, build_tacmap, hof, killzones):
         f = Path(mod.__file__)
         if _loaded.get(f.name, f.stat().st_mtime) != f.stat().st_mtime:
             importlib.reload(mapdata)
             build_replay = importlib.reload(build_replay)
             build_tacmap = importlib.reload(build_tacmap)
             hof = importlib.reload(hof)
+            killzones = importlib.reload(killzones)
             break
-    for mod in (mapdata, build_replay, build_tacmap, hof):
+    for mod in (mapdata, build_replay, build_tacmap, hof, killzones):
         f = Path(mod.__file__)
         _loaded[f.name] = f.stat().st_mtime
 
@@ -282,9 +284,10 @@ def clean_saved_map(data: dict) -> dict:
         raise AuthError("Bad map data.")
     if len(active) > 12 or len(owner) > 12 or len(shapes) > 5000:
         raise AuthError("Too many drawings to save.")
-    active = [int(a) for a in active]
+    # each sector: a list of active strongpoints (older saves: one number, -1 = none)
+    active = [sorted({int(j) for j in a if 0 <= int(j) < 10}) if isinstance(a, list) else ([] if int(a) < 0 else [int(a)]) for a in active]
     owner = [o if o in ("U", "A", "N") else "N" for o in owner]
-    return {"name": name, "map": map_id, "active": active, "owner": owner, "all": bool(data.get("all")), "shapes": shapes}
+    return {"name": name, "map": map_id, "active": active, "owner": owner, "shapes": shapes}
 
 
 def saved_summary(m: dict) -> dict:
@@ -474,6 +477,14 @@ class Handler(BaseHTTPRequestHandler):
                 with _maps_lock:
                     m = next((m for m in load_usermaps(me["username"]) if m.get("id") == parts[2]), None)
                 return self.json(m) if m else self.json({"error": "Not found."}, 404)
+            if parts == ["api", "killzones"]:
+                map_id = (parse_qs(url.query).get("map") or [""])[0]
+                if not MAP_ID_RE.match(map_id):
+                    return self.not_found()
+                with _lock:
+                    reload_builders()
+                    data = killzones.kill_zones(DATA, map_id)
+                return self.json(data)
             if parts == ["tacmap"]:
                 return self.send(301, b"", "text/plain", {"Location": "/maps"})
             if parts == ["maps"]:
