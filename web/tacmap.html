@@ -39,6 +39,15 @@
   #fillSws button { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 5px; border: 2px solid rgba(255,255,255,.25); }
   #fillSws button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
   #fillOp { width: 100%; accent-color: var(--accent); }
+  #moreCol { font-weight: 700; }
+  #colPanel { position: absolute; display: none; top: calc(100% + 10px); left: 0; width: 248px; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 4; }
+  #colPanel.open { display: block; }
+  #colPanel .fl, #fillPanel .fl2 { font-size: 11.5px; color: var(--muted); margin: 0 0 5px; }
+  #colSws { display: grid; grid-template-columns: repeat(8, 22px); gap: 6px; }
+  #colSws button { width: 22px; height: 22px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); }
+  #colSws button.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+  .custom { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 12px; color: var(--muted); }
+  .custom input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: none; cursor: pointer; }
   #iconPanel { position: absolute; display: none; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; width: min(520px, calc(100vw - 340px));
     max-height: 60vh; overflow-y: auto; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
   #iconPanel.open { display: block; }
@@ -173,7 +182,7 @@
   <h2>Drawings</h2>
   <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label>
     <label title="A 200 m circle around each placed garrison: garrisons must be at least 200 m apart. Red when two of the same team are too close."><input type="checkbox" id="tGarZone"> 200 m zone around garrisons</label></div>
-  <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets. Click a placed object to select it: drag to move it, ✕ or Delete to remove it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
+  <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets. Click a placed object or a text to select it: drag to move it, ✕ or Delete to remove it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
 
   <div id="savedSec" style="display:none">
     <h2>Your saved maps</h2>
@@ -208,11 +217,15 @@
     </div>
     <span class="sep"></span>
     <div class="grp" id="swatches"></div>
+    <div class="grp" style="position:relative"><button id="moreCol" title="More colours">＋</button>
+      <div id="colPanel"><div class="fl">More colours (pen, lines, shapes, text)</div><div id="colSws"></div>
+        <label class="custom"><input type="color" id="colPick"> Any colour</label></div></div>
     <span class="sep"></span>
     <div class="grp" id="widths"></div>
     <span class="sep"></span>
     <div class="grp" style="position:relative"><button id="fillBtn" title="Fill of rectangles and circles: colour and opacity"><span id="fillSw" class="fsw"></span> Fill</button>
       <div id="fillPanel"><div class="fl">Fill colour</div><div id="fillSws"></div>
+        <label class="custom"><input type="color" id="fillPick"> Any colour</label>
         <div class="fl" style="margin-top:8px">Opacity <b id="fillPct"></b></div><input type="range" id="fillOp" min="5" max="100" step="5">
         <div class="fl" style="margin-top:6px;color:var(--faint)">The border uses the colour and thickness picked in the toolbar.</div></div></div>
     <span class="sep"></span>
@@ -560,7 +573,7 @@ let drag = null;
 let selIcon = null, iconDrag = null;
 function iconAt(sx, sy) {
   if (!$('tDraw').checked) return null; const list = shapes();
-  for (let i = list.length - 1; i >= 0; i--) { const b = list[i].t === 'icon' && iconBox(list[i]);
+  for (let i = list.length - 1; i >= 0; i--) { const b = (list[i].t === 'icon' || list[i].t === 'text') && iconBox(list[i]);
     if (b && sx >= b.x - 4 && sx <= b.x + b.w + 4 && sy >= b.y - 4 && sy <= b.y + b.h + 4) return list[i]; }
   return null;
 }
@@ -578,9 +591,10 @@ $('iconDel').onclick = e => { e.stopPropagation(); deleteSelIcon(); };
 cv.addEventListener('mousedown', e => {
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
   // grab a placed object with the hand, the asset tool or the drawing tools: it moves instead of drawing on it
-  if (e.button === 0 && pen.tool !== 'erase' && pen.tool !== 'text') {
+  if (e.button === 0 && pen.tool !== 'erase') {
     const hitIc = iconAt(sx, sy);
-    if (hitIc) { selIcon = hitIc; iconDrag = { sh: hitIc, x: e.clientX, y: e.clientY, moved: false }; cv.classList.add('drag'); render(); return; }
+    if (hitIc) { if (pen.tool === 'text') commitText(); const w0 = S2W(sx, sy);
+      selIcon = hitIc; iconDrag = { sh: hitIc, x: e.clientX, y: e.clientY, moved: false, dx: hitIc.p[0][0] - w0[0], dy: hitIc.p[0][1] - w0[1] }; cv.classList.add('drag'); render(); return; }
   }
   if (e.button === 0) { if (selIcon) { selIcon = null; render(); } }
   // drawing tools use the left button; right (or middle) button always moves the map
@@ -601,7 +615,7 @@ window.addEventListener('mousemove', e => {
   if (cur) { moveDraw(e); return; }
   if (iconDrag) { if (Math.abs(e.clientX - iconDrag.x) + Math.abs(e.clientY - iconDrag.y) < 3 && !iconDrag.moved) return;
     iconDrag.moved = true; const r = cv.getBoundingClientRect(), w = S2W(e.clientX - r.left, e.clientY - r.top);
-    iconDrag.sh.p = [[Math.round(w[0]), Math.round(w[1])]]; render(); return; }
+    iconDrag.sh.p = [[Math.round(w[0] + iconDrag.dx), Math.round(w[1] + iconDrag.dy)]]; render(); return; }
   if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     view.ox = drag.ox + dx; view.oy = drag.oy + dy; render(); return; }
   const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, tip = $('tip');
@@ -675,7 +689,10 @@ const ICONS = {};
 for (const ic of (DATA && DATA.icons) || []) { const im = new Image(); im.onload = () => render(); im.src = ic.src; ICONS[ic.id] = { ...ic, label: ic.label.replace('(US)', `(${SIDE[0]})`).replace('(NVA)', `(${SIDE[1]})`), img: im }; }
 let iconSel = null;
 function iconScale() { return Math.max(0.55, Math.min(1, view.s * img.naturalWidth / 2600)); }   // small, like the in-game map markers
-function iconBox(sh) {   // screen rectangle of a placed icon
+function iconBox(sh) {   // screen rectangle of a placed icon (or of a text)
+  if (sh.t === 'text') { const [x, y] = W2S(sh.p[0][0], sh.p[0][1]), fs = Math.max(8, sh.w * 4.5 * pxPerCm());
+    ctx.save(); ctx.font = `700 ${fs}px system-ui, sans-serif`; const w = ctx.measureText(sh.text).width; ctx.restore();
+    return { x, y: y - fs * 0.6, w, h: fs * 1.2 }; }
   const ic = ICONS[sh.id]; if (!ic || !ic.img.naturalWidth) return null;
   const k = iconScale(), w = ic.img.naturalWidth * k, h = ic.img.naturalHeight * k, [x, y] = W2S(sh.p[0][0], sh.p[0][1]);
   return { x: x - w / 2, y: y - h / 2, w, h };
@@ -685,6 +702,11 @@ function iconBox(sh) {   // screen rectangle of a placed icon
 // Shapes are stored in world coordinates (cm), so they stay in place when zooming.
 // Widths and text sizes are in cm too: they scale with the map like ink on paper.
 const COLORS = ['#ff3b30', '#ff9500', '#ffd60a', '#34c759', '#0a84ff', '#bf5af2', '#ffffff', '#111111'];
+// more colours (the + button): darker / lighter tones, team colours, earth and greys
+const MORE_COLORS = ['#8b0000', '#ff6b6b', '#ff2d92', '#ffb3c7', '#c45500', '#ffc078', '#a68a00', '#fff3a3',
+  '#006400', '#7bed9f', '#00c7be', '#a0f0ff', '#003f8a', '#64b5f6', '#5e2ca5', '#d4b3ff',
+  '#3d8fd9', '#d9533d', '#8d6e63', '#c8b68a', '#556b2f', '#9aa39b', '#5a5f5b', '#2b2f2c'];
+const ALL_COLORS = [...COLORS, ...MORE_COLORS];
 const WIDTHS = [{ k: 'S', px: 2 }, { k: 'M', px: 4 }, { k: 'L', px: 8 }];
 const pen = { tool: 'move', color: COLORS[0], w: 1, fill: null, op: 0.35 };   // fill: colour of rectangles and circles (null = none)
 try { const f = JSON.parse(localStorage.getItem('hll-maps-fill') || 'null'); if (f) { pen.fill = f.fill; pen.op = f.op; } } catch {}
@@ -700,7 +722,8 @@ function drawShape(c, sh) {
   const ppc = pxPerCm(), lw = Math.max(1, sh.w * ppc);
   c.save(); c.strokeStyle = sh.c; c.fillStyle = sh.c; c.lineWidth = lw; c.lineCap = 'round'; c.lineJoin = 'round';
   // dark halo so light colours stay readable on the map
-  const halo = sh.c === '#111111' ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)';
+  const lum = (h => { const n = parseInt((h || '#000').slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114); })(sh.c);
+  const halo = lum < 70 ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.45)';   // dark colours get a light halo
   if (sh.t === 'icon') {
     const b = iconBox(sh); if (!b) { c.restore(); return; }
     // no background: only a thin dark edge so the icon stays readable on any sector colour
@@ -847,13 +870,24 @@ const ROLE_NAME = { armycommander: 'Commander', squadleader: 'Squad leader', rif
     im.src = r.src;
   }
 })();
+$('colSws').innerHTML = MORE_COLORS.map(c => `<button data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
 $('swatches').innerHTML = COLORS.map(c => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('');
 $('widths').innerHTML = WIDTHS.map((w, i) => `<button data-w="${i}" title="Thickness ${w.k}"><span class="wd" style="height:${w.px + 1}px"></span></button>`).join('');
 function markPen() {
   $('swatches').querySelectorAll('.sw').forEach(b => b.classList.toggle('on', b.dataset.c === pen.color));
+  $('colSws').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === pen.color));
+  const extra = !COLORS.includes(pen.color);   // the + button shows the colour picked there
+  $('moreCol').style.background = extra ? pen.color : ''; $('moreCol').style.color = extra ? (/^#(f|e|d|c)/i.test(pen.color) ? '#111' : '#fff') : '';
+  $('moreCol').classList.toggle('on', false); $('colPick').value = pen.color;
   $('widths').querySelectorAll('button').forEach(b => b.classList.toggle('on', +b.dataset.w === pen.w));
 }
 $('swatches').querySelectorAll('.sw').forEach(b => b.onclick = () => { pen.color = b.dataset.c; markPen(); if (pen.tool === 'move') setTool('pen'); });
+const pickColor = c => { pen.color = c; markPen(); if (pen.tool === 'move') setTool('pen'); };
+$('colSws').querySelectorAll('button').forEach(b => b.onclick = () => { pickColor(b.dataset.c); $('colPanel').classList.remove('open'); });
+$('colPick').oninput = () => pickColor($('colPick').value);
+$('moreCol').onclick = e => { e.stopPropagation(); $('colPanel').classList.toggle('open'); $('fillPanel').classList.remove('open'); };
+$('colPanel').addEventListener('mousedown', e => e.stopPropagation());
+window.addEventListener('mousedown', e => { if (!$('colPanel').contains(e.target) && e.target !== $('moreCol')) $('colPanel').classList.remove('open'); });
 $('widths').querySelectorAll('button').forEach(b => b.onclick = () => { pen.w = +b.dataset.w; markPen(); });
 markPen();
 // fill colour and opacity (rectangles and circles)
@@ -861,13 +895,15 @@ function markFill() {
   $('fillSw').className = 'fsw' + (pen.fill ? '' : ' none'); $('fillSw').style.background = pen.fill ? pen.fill : '';
   $('fillSw').style.opacity = pen.fill ? Math.max(0.35, pen.op) : 1;
   $('fillSws').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.f || null) === pen.fill));
+  if (pen.fill) $('fillPick').value = pen.fill;
   $('fillOp').value = Math.round(pen.op * 100); $('fillPct').textContent = Math.round(pen.op * 100) + '%';
   try { localStorage.setItem('hll-maps-fill', JSON.stringify({ fill: pen.fill, op: pen.op })); } catch {}
 }
-$('fillSws').innerHTML = `<button data-f="" class="fsw none" title="No fill"></button>` + COLORS.map(c => `<button data-f="${c}" style="background:${c}" title="${c}"></button>`).join('');
+$('fillSws').innerHTML = `<button data-f="" class="fsw none" title="No fill"></button>` + ALL_COLORS.map(c => `<button data-f="${c}" style="background:${c}" title="${c}"></button>`).join('');
 $('fillSws').querySelectorAll('button').forEach(b => b.onclick = () => { pen.fill = b.dataset.f || null; markFill();
   if (pen.fill && !['rect', 'circle'].includes(pen.tool)) setTool('rect'); });
 $('fillOp').oninput = () => { pen.op = +$('fillOp').value / 100; markFill(); };
+$('fillPick').oninput = () => { pen.fill = $('fillPick').value; markFill(); if (!['rect', 'circle'].includes(pen.tool)) setTool('rect'); };
 $('fillBtn').onclick = e => { e.stopPropagation(); $('fillPanel').classList.toggle('open'); };
 $('fillPanel').addEventListener('mousedown', e => e.stopPropagation());
 window.addEventListener('mousedown', e => { if (!$('fillPanel').contains(e.target) && e.target !== $('fillBtn')) $('fillPanel').classList.remove('open'); });
