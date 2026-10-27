@@ -331,7 +331,16 @@
   "teams": [
    "US",
    "GER"
-  ]
+  ],
+  "ingame": {
+   "image": "ww2/ingame/utahbeach_tacmap.jpg",
+   "world": {
+    "x0": -100000,
+    "x1": 100000,
+    "ytop": 60000,
+    "ybot": -60000
+   }
+  }
  },
  "_comment_y": "The game's Y axis grows towards the south: player positions are drawn with y * player_y_sign (same as Vietnam).",
  "player_y_sign": -1
