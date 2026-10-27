@@ -59,7 +59,16 @@
   "teams": [
    "GB",
    "GER"
-  ]
+  ],
+  "ingame": {
+   "image": "ww2/ingame/elalamein_tacmap.jpg",
+   "world": {
+    "x0": -100000,
+    "x1": 100000,
+    "ytop": 60000,
+    "ybot": -60000
+   }
+  }
  },
  "elsenbornridge": {
   "name": "Elsenborn Ridge",
