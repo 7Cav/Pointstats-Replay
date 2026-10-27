@@ -3,7 +3,7 @@
   "name": "Sainte-Mère-Église",
   "orientation": "horizontal",
   "names_verified": true,
-  "names_status": "verified in game (screenshots 2026-10-27)",
+  "names_status": "verified in game (screenshots 2026-10-27, redone with 3 new captures)",
   "us_side": "right to left",
   "positions_status": "measured from the strongpoint overlay, checked against the in-game capture circles (+/- 6 m)",
   "warfare_sectors": [
@@ -21,8 +21,8 @@
     "strongpoints": [
      {
       "name": "La Prairie",
-      "x": -68400,
-      "y": -35090,
+      "x": -68470,
+      "y": -35030,
       "r": 4440,
       "zone": [
        [
@@ -37,8 +37,8 @@
      },
      {
       "name": "Vaulaville",
-      "x": -62910,
-      "y": 3440,
+      "x": -62970,
+      "y": 3490,
       "r": 2840,
       "zone": [
        [
@@ -53,8 +53,8 @@
      },
      {
       "name": "Flak Position",
-      "x": -70190,
-      "y": 41620,
+      "x": -70240,
+      "y": 41650,
       "r": 4080,
       "zone": [
        [
@@ -83,8 +83,8 @@
     "strongpoints": [
      {
       "name": "Rue de Gambosville",
-      "x": -35040,
-      "y": -42010,
+      "x": -34940,
+      "y": -41950,
       "r": 4440,
       "zone": [
        [
@@ -99,9 +99,9 @@
      },
      {
       "name": "Western Approach",
-      "x": -32930,
-      "y": 14990,
-      "r": 3550,
+      "x": -32990,
+      "y": 15020,
+      "r": 3730,
       "zone": [
        [
         -60000.0,
@@ -115,9 +115,9 @@
      },
      {
       "name": "Route du Haras",
-      "x": -41450,
-      "y": 38600,
-      "r": 4080,
+      "x": -41320,
+      "y": 38630,
+      "r": 4260,
       "zone": [
        [
         -60000.0,
@@ -145,8 +145,8 @@
     "strongpoints": [
      {
       "name": "Checkpoint",
-      "x": 440,
-      "y": -32600,
+      "x": 370,
+      "y": -32550,
       "r": 4440,
       "zone": [
        [
@@ -161,8 +161,8 @@
      },
      {
       "name": "Sainte-Mère-Église",
-      "x": 5930,
-      "y": 7890,
+      "x": 5870,
+      "y": 7920,
       "r": 4970,
       "zone": [
        [
@@ -177,8 +177,8 @@
      },
      {
       "name": "Hospice",
-      "x": -1170,
-      "y": 46950,
+      "x": -1230,
+      "y": 46970,
       "r": 4080,
       "zone": [
        [
@@ -207,8 +207,8 @@
     "strongpoints": [
      {
       "name": "Maison du Crique",
-      "x": 25980,
-      "y": -30820,
+      "x": 26090,
+      "y": -30780,
       "r": 4440,
       "zone": [
        [
@@ -223,8 +223,8 @@
      },
      {
       "name": "The Cemetery",
-      "x": 29170,
-      "y": -5430,
+      "x": 29280,
+      "y": -5390,
       "r": 4440,
       "zone": [
        [
@@ -239,8 +239,8 @@
      },
      {
       "name": "Artillery Battery",
-      "x": 39990,
-      "y": 35060,
+      "x": 40110,
+      "y": 35080,
       "r": 4260,
       "zone": [
        [
@@ -269,8 +269,8 @@
     "strongpoints": [
      {
       "name": "Ruisseau de Ferme",
-      "x": 72820,
-      "y": -38990,
+      "x": 72930,
+      "y": -38940,
       "r": 4260,
       "zone": [
        [
@@ -285,8 +285,8 @@
      },
      {
       "name": "Cross Roads",
-      "x": 72820,
-      "y": -990,
+      "x": 72930,
+      "y": -960,
       "r": 4260,
       "zone": [
        [
@@ -301,8 +301,8 @@
      },
      {
       "name": "Les Vieux Vergers",
-      "x": 70860,
-      "y": 29560,
+      "x": 70980,
+      "y": 29570,
       "r": 4260,
       "zone": [
        [
