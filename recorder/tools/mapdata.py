@@ -21,8 +21,22 @@ def data_uri(path: Path) -> str:
 GAME_DIRS = {"hllv": MAPS, "ww2": MAPS / "ww2"}
 
 
+# CRCON / .env names of the games: GAME_<server>=hllv (Vietnam) or hll (WW2)
+GAME_ALIASES = {"hll": "ww2", "hllww2": "ww2", "ww2": "ww2", "hllv": "hllv"}
+
+
+def game_dir_key(game) -> str:
+    return GAME_ALIASES.get(str(game or "hllv").lower(), "hllv")
+
+
+# older WW2 layer names (e.g. "PHL_L_1944_Warfare") -> our map ids
+WW2_MAP_ALIASES = {"phl": "purpleheartlane", "smdm": "stmariedumont", "sme": "stmereeglise", "hurtgen": "hurtgenforest",
+                   "elsenborn": "elsenbornridge", "omaha": "omahabeach", "utah": "utahbeach", "juno": "junobeach",
+                   "alamein": "elalamein", "hill": "hill400"}
+
+
 def load_configs(game: str = "hllv"):
-    d = GAME_DIRS[game]
+    d = GAME_DIRS[game_dir_key(game)]
     maps_cfg = json.loads((d / "maps.json").read_text(encoding="utf-8"))
     sp_file = d / "strongpoints.json"
     sp = json.loads(sp_file.read_text(encoding="utf-8")) if sp_file.exists() else {}
@@ -34,7 +48,9 @@ def map_payload(map_id: str, maps_cfg=None, sp=None) -> dict | None:
     (e.g. 'wdeve_warfare_day'); None if the map is unknown."""
     if maps_cfg is None:
         maps_cfg, sp = load_configs()
-    base = map_id.split("_")[0]
+    base = map_id.split("_")[0].lower()
+    if base not in maps_cfg:
+        base = WW2_MAP_ALIASES.get(base, base)
     cfg = maps_cfg.get(base)
     if not isinstance(cfg, dict):
         return None

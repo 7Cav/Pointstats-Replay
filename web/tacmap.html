@@ -390,6 +390,10 @@ function draw(c, W, H, forExport) {
       c.fillStyle = locked ? 'rgba(255,248,225,0.18)' : 'rgba(255,248,225,0.30)';
       c.strokeStyle = locked ? 'rgba(255,248,225,0.45)' : 'rgba(255,248,225,0.55)'; c.lineWidth = 1.5;
       c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke();
+      if (GAME.id === 'ww2') {   // black outline, like the capture circles on the WW2 in-game map
+        c.strokeStyle = '#000'; c.lineWidth = Math.max(2, 300 * ppc);
+        c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke();
+      }
     }
     // chevron marker at the point
     c.fillStyle = ownerColor(st.owner[si]);
@@ -419,7 +423,7 @@ function drawGarrisonZones(c) {
 const KZ = { on: false, data: null, map: null, max: 1 };
 async function loadKZ() {
   if (!KZ.on || KZ.map === M.id) return; KZ.map = M.id; KZ.data = null; $('kzInfo').textContent = 'loading…';
-  try { const r = await fetch('/api/killzones?map=' + encodeURIComponent(M.id), { credentials: 'same-origin' }); if (!r.ok) throw 0;
+  try { const r = await fetch('/api/killzones?map=' + encodeURIComponent(M.id) + '&game=' + GAME.id, { credentials: 'same-origin' }); if (!r.ok) throw 0;
     KZ.data = await r.json(); } catch { $('kzInfo').textContent = 'not available'; return; }
   kzInfo(); render();
 }
@@ -948,7 +952,7 @@ async function doSave(asNew) {
   catch (err) { smsg('err', err.message); }
 }
 function initKZ() {
-  if (PUBLIC || !location.protocol.startsWith('http') || GAME.id !== 'hllv') return;
+  if (PUBLIC || !location.protocol.startsWith('http')) return;
   $('kzRow').style.display = '';
   try { $('tKZ').checked = localStorage.getItem('hll-maps-kz') === '1'; } catch {}
   const apply = () => { KZ.on = $('tKZ').checked; $('kzLeg').style.display = KZ.on ? 'flex' : 'none'; try { localStorage.setItem('hll-maps-kz', KZ.on ? '1' : '0'); } catch {}

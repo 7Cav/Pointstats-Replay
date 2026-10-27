@@ -95,6 +95,9 @@ const ROLE = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman
   heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman', helicopterpilot: 'Helicopter pilot',
   helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
 const PLAT = { pc: 'PC', xbox: 'Xbox', ps: 'PlayStation' };
+// team names: US / NVA on Vietnam servers, Allies / Axis on WW2 servers (or when all servers are mixed)
+const vn = srv => { const g = H && H.server_games || {}; const ks = srv ? [srv] : (H ? H.servers : []); return ks.length > 0 && ks.every(k => (g[k] || 'hllv') === 'hllv'); };
+const TA = srv => vn(srv || $('srv').value) ? 'US' : 'Allies', TB = srv => vn(srv || $('srv').value) ? 'NVA' : 'Axis';
 const replayUrl = m => `/replay/${encodeURIComponent(m.server)}/${encodeURIComponent(m.match)}`;
 const day = s => s ? new Date(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
 let H = null, view = 'leaders', current = null;
@@ -148,7 +151,7 @@ function render() {
       rec('Highest defense score', 'defense', num) + rec('Highest support score', 'support', num) + '</div>';
   }
   if (view === 'players') h += `<div class="toolbar" style="margin-top:14px"><input id="q" placeholder="Search a player…" style="min-width:240px" value="${esc(st.get('q') || '')}"><span class="note">click a column to sort, a row to open the player</span></div><div class="tbl-wrap"><table class="st" id="tbl"></table></div>`;
-  if (view === 'maps') h += `<div class="st-cat">Maps <small>wins count finished matches only</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Map</th><th>Matches</th><th>US wins</th><th>NVA wins</th><th>US win rate</th><th>Average length</th><th>Kills per match</th></tr></thead><tbody>` +
+  if (view === 'maps') h += `<div class="st-cat">Maps <small>wins count finished matches only</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Map</th><th>Matches</th><th>${TA()} wins</th><th>${TB()} wins</th><th>${TA()} win rate</th><th>Average length</th><th>Kills per match</th></tr></thead><tbody>` +
     H.maps.map(mp => { const d = mp.allies + mp.axis; return `<tr><td>${esc(mp.map)}</td><td>${mp.matches}</td><td>${mp.allies}</td><td>${mp.axis}</td><td>${d ? Math.round(100 * mp.allies / d) + '%' : '–'}</td><td>${hrs(mp.duration / mp.matches)}</td><td>${num(mp.kills / mp.matches)}</td></tr>`; }).join('') + '</tbody></table></div>';
   if (view === 'player') h += playerHTML();
   $('view').innerHTML = h;
@@ -189,7 +192,7 @@ function playerHTML() {
     `<div class="board"><h4>Roles<span>time alive</span></h4><ol>${roles.map(([r, s], k) => `<li><span class="rk">${k + 1}</span><span class="nm">${esc(ROLE[r] || r)}</span><span class="val">${hrs(s)}</span></li>`).join('')}</ol></div></div>`;
   h += `<div class="st-cat">Matches <small>click a row to open the replay</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Date</th><th>Map</th><th>Server</th><th>Team</th><th>Result</th><th>Kills</th><th>Deaths</th><th>Combat</th><th>Support</th><th>Time alive</th><th></th></tr></thead><tbody>` +
     a.history.map(m => `<tr onclick="location.href='${replayUrl(m)}'"><td>${day(m.start)}</td><td>${esc(m.map)}${m.mode && m.mode !== 'warfare' ? ` <span style="color:var(--faint)">${esc(m.mode)}</span>` : ''}</td><td>${esc(H.server_names[m.server] || m.server)}</td>
-      <td><span class="dot" style="background:${C[m.team] || '#888'}"></span>${m.team === 'allies' ? 'US' : m.team === 'axis' ? 'NVA' : ''}</td><td class="${m.won === true ? 'win' : m.won === false ? 'loss' : ''}">${m.won === true ? 'won' : m.won === false ? 'lost' : '–'}</td>
+      <td><span class="dot" style="background:${C[m.team] || '#888'}"></span>${m.team === 'allies' ? TA(m.server) : m.team === 'axis' ? TB(m.server) : ''}</td><td class="${m.won === true ? 'win' : m.won === false ? 'loss' : ''}">${m.won === true ? 'won' : m.won === false ? 'lost' : '–'}</td>
       <td>${m.kills}</td><td>${m.deaths}</td><td>${m.combat ?? '–'}</td><td>${m.support ?? '–'}</td><td>${hrs(m.alive)}</td><td><a class="btn" href="${replayUrl(m)}" onclick="event.stopPropagation()">▶ Watch</a></td></tr>`).join('') + '</tbody></table></div>';
   return h;
 }

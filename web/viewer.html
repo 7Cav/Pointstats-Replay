@@ -276,7 +276,7 @@
   <h1 id="title">7Cav Match Replay</h1>
   <span class="sub" id="subtitle"></span>
   <button class="statsBtn" id="statsBtn" title="Jump to the match statistics below the replay">📊 Match stats ↓</button>
-  <div class="score"><span class="us">US <span id="sc-us">–</span></span><span class="sub">·</span><span class="nva"><span id="sc-nva">–</span> NVA</span></div>
+  <div class="score"><span class="us"><span class="tA">US</span> <span id="sc-us">–</span></span><span class="sub">·</span><span class="nva"><span id="sc-nva">–</span> <span class="tB">NVA</span></span></div>
 </header>
 <main>
   <div id="stage">
@@ -309,8 +309,8 @@
   <aside>
     <h2>Show</h2>
     <div class="toggles">
-      <label><input type="checkbox" id="t-us" checked> US</label>
-      <label><input type="checkbox" id="t-nva" checked> NVA</label>
+      <label><input type="checkbox" id="t-us" checked> <span class="tA">US</span></label>
+      <label><input type="checkbox" id="t-nva" checked> <span class="tB">NVA</span></label>
       <label><input type="checkbox" id="t-names"> Names</label>
       <label><input type="checkbox" id="t-trails" checked> Trails</label>
       <label><input type="checkbox" id="t-kills" checked> Kills</label>
@@ -399,6 +399,11 @@ if (!REPLAY) {
 // ---------- decode the match ----------
 const R = REPLAY, P = R.players, N = P.length;
 const MAPD = R.map, WORLD = MAPD.world, E = 100000;   // E: half the playable map (2 km)
+// game: Vietnam (US / NVA) or WW2 (team names per map, e.g. US / GER, GB / GER, SOV / GER)
+const WW2 = !!R.meta.game && R.meta.game !== 'hllv';
+const [TA, TB] = MAPD.teams || (WW2 ? ['Allies', 'Axis'] : ['US', 'NVA']);
+document.querySelectorAll('.tA').forEach(e => e.textContent = TA); document.querySelectorAll('.tB').forEach(e => e.textContent = TB);
+const SUPPLY_ROLE = WW2 ? 'support' : 'specialist';   // the role that drops supplies
 const tracks = P.map(() => []);   // [t, x, y, z] or [t, NaN...] (no position)
 const units = P.map(() => []);    // [t, team, squad, role]
 // North-south: the game's Y axis grows towards the south on our maps (player_y_sign in maps.json)
@@ -544,7 +549,7 @@ function getSites() {
   const LEAD = new Set(['squadleader', 'tankcommander', 'spotter']);
   // ---- game rules used to clean up the guesses (HLL:V)
   const SPACING = 20000;                 // garrisons are at least 200 m apart
-  const CAP = { allies: 8, axis: 17 };   // at once: US 8 garrisons · NVA 5 garrisons + 12 tunnels
+  const CAP = WW2 ? { allies: 99, axis: 99 } : { allies: 8, axis: 17 };   // HLL:V at once: US 8 garrisons · NVA 5 garrisons + 12 tunnels (WW2: no fixed cap)
   const UNUSED = 300;                    // without proof of destruction, hidden 5 min after its last spawn
   // ---- 1. what each point is
   let cs = [];
@@ -570,7 +575,7 @@ function getSites() {
       const held = [c.t0 - 180, c.t0 - 120, c.t0 - 60, c.t0 - 5].map(ownersAt).filter(Boolean);   // built up to 3 min before its first spawn
       if (si >= 0 && held.length && !held.some(o => o[si] === mine)) {
         const top = Math.max(...Object.values(per).filter((v, k) => Object.keys(per)[k] !== '*'), 0);
-        c.kind = top / c.n >= 0.6 ? 'outpost' : c.team === 'axis' ? 'tunnel' : 'other'; c.notOwn = true;
+        c.kind = top / c.n >= 0.6 ? 'outpost' : c.team === 'axis' && !WW2 ? 'tunnel' : 'other'; c.notOwn = true;
       }
     }
     c.endCap = T1;
@@ -600,7 +605,7 @@ function getSites() {
     if (Math.hypot(to.x - c.x, to.y - c.y) < 6000 && conc(to, c) >= 3) {   // same garrison
       to.sp = to.sp.concat(c.sp).sort((x, y) => x.t - y.t); to.n = to.sp.length; to.t0 = to.sp[0].t; to.t1 = to.sp[to.n - 1].t;
       c.squads.forEach(q => to.squads.add(q)); c.kind = 'merged';
-    } else c.kind = conc(to, c) >= 3 ? (c.team === 'axis' ? 'tunnel' : 'other') : 'outpost';
+    } else c.kind = conc(to, c) >= 3 ? (c.team === 'axis' && !WW2 ? 'tunnel' : 'other') : 'outpost';
   }
   cs = cs.filter(c => c.kind !== 'merged');
   // ---- 4. one outpost per squad: a new outpost of the same squad replaces the previous one
@@ -612,7 +617,7 @@ function getSites() {
   SITES = [];
   for (const c of cs) {
     for (const s2 of c.sp) s2.site = c;
-    c.label = { HQ: 'HQ', boat: 'Boat spawn', outpost: 'Outpost', tunnel: 'Tunnel', other: 'Spawn point (truck?)' }[c.kind] || (c.team === 'axis' ? 'Garrison / tunnel' : 'Garrison');
+    c.label = { HQ: 'HQ', boat: 'Boat spawn', outpost: 'Outpost', tunnel: 'Tunnel', other: WW2 ? 'Spawn point (airhead?)' : 'Spawn point (truck?)' }[c.kind] || (c.team === 'axis' && !WW2 ? 'Garrison / tunnel' : 'Garrison');
     if (c.kind !== 'HQ' && c.kind !== 'boat') {
       // placed (est.): a leader of that team standing there in the 3 minutes before the first spawn
       let best = null;
@@ -914,7 +919,8 @@ function badge(x, y, w, h, team, icon, text, opts2 = {}) {
 function assetLegend() {
   const el = $('lgAssets'); if (!el) return;
   const it = (icon, team, label) => { const c = tinted(icon, lighten(TEAM_COLOR[team], 0.35)); return c ? `<span class="lga"><img src="${c.toDataURL()}" alt="">${label}</span>` : ''; };
-  const h = it('us-tank', 'allies', 'tank') + it('transport-helicopter', 'allies', 'helicopter') + it('us-transport-truck', 'allies', 'truck / jeep') + it('us-boat', 'allies', 'boat (stopped with spawns: boat spawn)') +
+  const h = WW2 ? it('us-tank', 'allies', 'tank') + it('us-transport-truck', 'allies', 'truck / jeep') + it('us-garrison', 'allies', 'garrison') + it('us-outpost', 'allies', 'outpost') + it('supplies', 'allies', 'supplies: support +points')
+    : it('us-tank', 'allies', 'tank') + it('transport-helicopter', 'allies', 'helicopter') + it('us-transport-truck', 'allies', 'truck / jeep') + it('us-boat', 'allies', 'boat (stopped with spawns: boat spawn)') +
     it('us-garrison', 'allies', 'garrison (NVA: or tunnel)') + it('us-outpost', 'allies', 'outpost') + it('supplies', 'allies', 'supplies: helicopter landing or specialist +points');
   if (h) el.innerHTML = h + ' <span>· dark boxes, team-coloured border · all estimated · hover for details</span>';
 }
@@ -984,7 +990,7 @@ function specialistDrops() {
     for (const r of line.s) {
       const p = prev[r[0]]; prev[r[0]] = r; if (!p || pt == null) continue;
       const ds = r[9] - p[9]; if (ds < 20) continue;   // small gains (+1, +5, +10) are other actions
-      const u = unitAt(r[0], line.t - 1); if (!u || u[3] !== 'specialist') continue;
+      const u = unitAt(r[0], line.t - 1); if (!u || u[3] !== SUPPLY_ROLE) continue;
       let best = null;
       for (let tt = pt; tt <= line.t; tt += 1.5) { const a = sample(r[0], tt), b = sample(r[0], tt + 1.5); if (!a || !b) continue;
         const v = Math.hypot(b.x - a.x, b.y - a.y); if (!best || v < best.v) best = { v, x: a.x, y: a.y, t: tt }; }
@@ -1102,7 +1108,7 @@ function draw() {
   drawSquadLegend();
   renderFeed();
   if (opts.draw) { for (const sh of rshapes()) drawShapeR(sh); if (rcur) drawShapeR(rcur); }
-  $('alive').textContent = `${people.filter(p => p.team === 'allies').length} US · ${people.filter(p => p.team === 'axis').length} NVA on the field`;
+  $('alive').textContent = `${people.filter(p => p.team === 'allies').length} ${TA} · ${people.filter(p => p.team === 'axis').length} ${TB} on the field`;
 }
 let lastEntities = { soldiers: [], vehicles: [] };
 // line with an arrow head at (x1, y1)
@@ -1328,7 +1334,7 @@ function renderStrongpoints() {
     html += `<div class="sp-row"><span class="sec">Sector ${k + 1}</span><select data-si="${si}"><option value="">? unknown</option>` +
       s.strongpoints.map((p, j) => `<option value="${j}" ${active[si] === j ? 'selected' : ''}>${esc(p.name)}${AUTO[si] === j ? (conf >= 0.6 ? ' (auto)' : ' (auto, unsure)') : ''}</option>`).join('') + '</select></div>';
   });
-  html += `<div class="sp-note">Found from where players fought. Sector 1 is the US side.${SCORES.length ? '' : (R.meta.game_mode && R.meta.game_mode !== 'warfare') ? ' Sector colours are shown for Warfare only.' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
+  html += `<div class="sp-note">Found from where players fought. Sector 1 is the ${TA} side.${SCORES.length ? '' : (R.meta.game_mode && R.meta.game_mode !== 'warfare') ? ' Sector colours are shown for Warfare only.' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
   $('sp').innerHTML = html;
   $('sp').querySelectorAll('select').forEach(el => el.onchange = () => { active[+el.dataset.si] = el.value === '' ? null : +el.value; draw(); });
 }
@@ -1463,7 +1469,7 @@ function renderTeams() {
     const m = by[u[1]]; (m.get(u[2]) || m.set(u[2], []).get(u[2])).push({ i, role: u[3], alive: !!sample(i, t) });
   }
   let html = '';
-  for (const [team, label] of [['allies', 'US'], ['axis', 'NVA']]) {
+  for (const [team, label] of [['allies', TA], ['axis', TB]]) {
     const squads = [...by[team].entries()].sort((a, b) => (a[0] === 'command' ? -1 : b[0] === 'command' ? 1 : String(a[0]).localeCompare(String(b[0]))));
     const total = squads.reduce((n, s) => n + s[1].length, 0), alive = squads.reduce((n, s) => n + s[1].filter(m => m.alive).length, 0);
     html += `<div class="team"><div class="team-head" style="color:${TEAM_COLOR[team]}"><span>${label}</span><span>${alive}/${total} alive</span></div>`;
@@ -1539,7 +1545,7 @@ function renderPlayer() {
   const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
   let html = `<div class="pl-head"><button class="back" id="plBack">← Teams</button><span class="pl-name" style="color:${tcol}">${esc((pl.clan ? pl.clan + ' ' : '') + pl.name)}</span></div>
     <button class="back" id="plCard" style="margin:0 0 8px;padding:3px 9px;font-size:12px">📋 Full player card ↓</button>
-    <div class="pl-sub">${team === 'allies' ? 'US' : team === 'axis' ? 'NVA' : ''} · ${esc(lastU[2] || '')} · ${[...new Set(S.lives.map(L => L.role).filter(Boolean))].map(r => ricon(r) + esc(ROLE_SHORT[r] || r)).join(', ')}</div>
+    <div class="pl-sub">${team === 'allies' ? TA : team === 'axis' ? TB : ''} · ${esc(lastU[2] || '')} · ${[...new Set(S.lives.map(L => L.role).filter(Boolean))].map(r => ricon(r) + esc(ROLE_SHORT[r] || r)).join(', ')}</div>
     <div class="stat-grid"><div class="stat"><b>${S.k}</b><span>Kills</span></div><div class="stat"><b>${S.d}</b><span>Deaths</span></div>
       <div class="stat"><b>${S.d ? (S.k / S.d).toFixed(1) : S.k}</b><span>K/D</span></div><div class="stat"><b>${S.lives.length}</b><span>Lives</span></div></div>
     <div class="pl-list">
@@ -1759,7 +1765,7 @@ function nearest(mx, my) {
     const label = { tank: 'Tank', heli: 'Helicopter', boat: 'Boat', vehicle: 'Vehicle' }[v.kind];
     best = { i: v.crew[0].i, html: `<b>${label}</b> (est.) · ${Math.round(v.speed * 3.6)} km/h${v.kind === 'heli' ? ' · alt ' + Math.round(v.z / 100) + ' m' : ''}<br>` + v.crew.map(p => esc(P[p.i].name) + ' <span style="color:#9aa39b">' + (ROLE_SHORT[p.role] || '') + '</span>').join('<br>') }; } }
   for (const p of lastEntities.soldiers) { const [x, y] = scr(p.x, p.y), d = Math.hypot(x - mx, y - my); if (d < bd) { bd = d;
-    best = { i: p.i, html: `<b>${esc(P[p.i].name)}</b><br>${ROLE_SHORT[p.role] || p.role} · ${esc(p.squad)} · ${p.team === 'allies' ? 'US' : 'NVA'}` }; } }
+    best = { i: p.i, html: `<b>${esc(P[p.i].name)}</b><br>${ROLE_SHORT[p.role] || p.role} · ${esc(p.squad)} · ${p.team === 'allies' ? TA : TB}` }; } }
   return best;
 }
 function pick(e) { const r = cv.getBoundingClientRect(); const h = nearest(e.clientX - r.left, e.clientY - r.top); if (!h || h.mark) return;
@@ -1780,15 +1786,15 @@ if (T0 > 120) { const n = $('notice'); n.textContent = `Positions recorded from 
 // Match statistics (below the replay)
 // =====================================================================
 const C_TEAM = { allies: '#3d8ae6', axis: '#e5483e' };
-const TEAM_NAME = { allies: 'US', axis: 'NVA' };
+const TEAM_NAME = { allies: TA, axis: TB };
 const WCAT = [   // weapon -> category (first match wins)
   ['Commander abilities', /STRIKE|NAPALM|BOMBING RUN|STRAFING|PRECISION|SUPPLY DROP/i],
   ['Tank', /\[(M48|T54|PT|M41|M551|Patton|Sheridan|M113)|CANNON|^T54$|^M48Patton$/i],
   ['Helicopter', /HELICOPTER|M60D|\[US Transport|\[UH|HUEY/i],
   ['Vehicle MG / AA', /\[|DSHK|DShKM|M2 BROWNING|M2A1|GAZ|M35|ZPU|ANTI-AIRCRAFT/i],
-  ['Mortar / artillery', /MORTAR|ARTILLERY|HOWITZER|M101|D-?30/i],
-  ['Explosives / AT', /RPG|M72|B40|SATCHEL|DEMOLITION|CHARGE|CLAYMORE|MINE|M61|TYPE 67|GRENADE|M79|LAUNCHER|FIRESPOT|FLAME/i],
-  ['Melee', /KNIFE|MACHETE|SHOVEL|PUNCH/i],   // "Type 56 Bayonet", "SKS Bayonet"... are rifle names, not melee
+  ['Mortar / artillery', /MORTAR|ARTILLERY|HOWITZER|M101|D-?30|POUNDER/i],
+  ['Explosives / AT', /RPG|M72|B40|SATCHEL|DEMOLITION|CHARGE|CLAYMORE|MINE|M61|TYPE 67|GRENADE|M79|LAUNCHER|FIRESPOT|FLAME|BAZOOKA|PANZERSCHRECK|PANZERFAUST|PIAT|MOLOTOV|STIELHANDGRANATE|TELLER|PTRS|BOYS|RG-42|MILLS/i],   // + WW2
+  ['Melee', /KNIFE|MACHETE|SHOVEL|PUNCH|SPATEN|SPADE|FAIRBAIRN/i],   // "Type 56 Bayonet", "SKS Bayonet"... are rifle names, not melee
 ];
 const wcat = w => { for (const [c, re] of WCAT) if (re.test(w || '')) return c; return 'Small arms'; };
 let STATS = null;
@@ -1882,7 +1888,7 @@ function renderPlayersTab() {
     board('Melee kills', R2, r => r.cat['Melee'] || 0, num, { hint: 'knife' }) +
     board('Explosives / AT kills', R2, r => r.cat['Explosives / AT'] || 0, num) +
     board('Tank kills', R2, r => r.cat['Tank'] || 0, num, { hint: 'with tank guns' }) +
-    board('Helicopter kills', R2, r => r.cat['Helicopter'] || 0, num) +
+    (WW2 ? '' : board('Helicopter kills', R2, r => r.cat['Helicopter'] || 0, num)) +
     board('Commander ability kills', R2, r => r.cat['Commander abilities'] || 0, num, { hint: 'strikes, napalm' }) +
     board('Vehicles destroyed (est.)', R2, r => r.vehEst, num) +
     board('Most team kills', R2, r => r.tks, num) +
@@ -1896,14 +1902,14 @@ function renderPlayersTab() {
     board('Time as squad / tank leader', R2, r => r.slTime, fmt) +
     board('Time as medic', R2, r => r.roleTime.medic || 0, fmt) +
     board('Time in tank crew', R2, r => (r.roleTime.crewman || 0) + (r.roleTime.tankcommander || 0), fmt) +
-    board('Time as pilot / crew chief', R2, r => (r.roleTime.helicopterpilot || 0) + (r.roleTime.helicopterlogisticsofficer || 0), fmt) +
+    (WW2 ? '' : board('Time as pilot / crew chief', R2, r => (r.roleTime.helicopterpilot || 0) + (r.roleTime.helicopterlogisticsofficer || 0), fmt)) +
     board('Time as sniper / spotter', R2, r => (r.roleTime.sniper || 0) + (r.roleTime.spotter || 0), fmt) + '</div>';
   h += `<div class="st-cat">Teamwork &amp; positioning <small>more in the Tactics tab</small></div><div class="boards">` +
     board('Avenged teammates', R2, r => X.pl[r.i].avenged, num, { hint: 'killed a killer within 10 s' }) +
     board('Most often traded', R2, r => X.pl[r.i].traded, num, { hint: 'his death was avenged' }) +
     board('Time on the active point', R2, r => X.pl[r.i].onPoint, fmt) +
     board('Kills on the active point', R2, r => X.pl[r.i].pointKills, num) +
-    board('Players carried (est.)', R2, r => X.pl[r.i].carried, num, { hint: 'helicopter pilots' }) +
+    (WW2 ? '' : board('Players carried (est.)', R2, r => X.pl[r.i].carried, num, { hint: 'helicopter pilots' })) +
     board('Killed soon after spawning', R2, r => X.pl[r.i].campedDeaths, num, { hint: 'within 30 s' }) +
     board('Time as commander', R2, r => EXX.pl[r.i].cmdTime, fmt) +
     (EXX.chat.team + EXX.chat.unit + EXX.chat.all ? board('Chat messages', R2, r => EXX.pl[r.i].chat, num, { hint: 'team + squad + all' }) : '') + '</div>';
@@ -1966,7 +1972,7 @@ function renderTeamsTab() {
     if (l[0] === 'Time without a commander') return computeExtra().cmd[team].without;
     return agg(team, l[1]);
   };
-  let h = `<div class="st-cat">Team summary</div><div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">US</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">NVA</div>`;
+  let h = `<div class="st-cat">Team summary</div><div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">${TA}</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">${TB}</div>`;
   for (const l of lines) { const a = val('allies', l), b = val('axis', l);
     const better = l[3] == null ? 0 : (l[3] ? Math.sign(a - b) : Math.sign(b - a));
     h += `<div class="us ${better > 0 ? 'better' : ''}">${l[2](a)}</div><div class="lab">${l[0]}</div><div class="${better < 0 ? 'better' : ''}">${l[2](b)}</div>`; }
@@ -2057,7 +2063,7 @@ function armorSection() {
     ['Time in tank crews', A.crewTime, B.crewTime, null, fmt], ['Distance driven in tanks', A.dist, B.dist, null, km],
   ];
   let h = `<div class="st-cat">Armor <small>kills made from tanks (gun named with a tank model, or a tank crewman shooting) · tank crew = crewman / tank commander role</small></div>
-    <div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">US</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">NVA</div>`;
+    <div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">${TA}</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">${TB}</div>`;
   for (const [lab, a, b, hi, f] of rows) {
     const na = typeof a === 'number', better = hi == null || !na ? 0 : (hi ? Math.sign(a - b) : Math.sign(b - a));
     h += `<div class="us ${better > 0 ? 'better' : ''}">${na && f ? f(a) : a}</div><div class="lab">${lab}</div><div class="${better < 0 ? 'better' : ''}">${na && f ? f(b) : b}</div>`;
@@ -2264,7 +2270,7 @@ function renderTacticsTab() {
   // 1 trades
   const tt = tm => X.trades.team[tm][0] ? X.trades.team[tm][1] / X.trades.team[tm][0] : null;
   h += `<div class="st-cat">Trades <small>a death is "traded" when a teammate kills the killer within 10 s</small></div>` +
-    tiles([[pctS(tt('allies')), 'US deaths traded'], [pctS(tt('axis')), 'NVA deaths traded'], [num(X.trades.traded), 'trades in the match']]);
+    tiles([[pctS(tt('allies')), TA + ' deaths traded'], [pctS(tt('axis')), TB + ' deaths traded'], [num(X.trades.traded), 'trades in the match']]);
   // 4 squads (with trade rate)
   h += `<div class="st-cat">Squads <small>cohesion sampled every 10 s on alive members · "together" = half the squad within 50 m of its leader</small></div>` +
     tbl(['Squad', 'Team', 'Type', 'Players', 'Without a leader', 'Avg distance to SL', 'Spread', 'Together', 'Trade rate', 'Kills', 'Deaths', 'Time on point', ...(HAS_TEAMS ? ['Combat', 'Offense', 'Defense', 'Support', 'Chat'] : [])],
@@ -2277,10 +2283,10 @@ function renderTacticsTab() {
   // 2 kill zones
   h += `<div class="st-cat">Kill zones <small>where the victims died (commander strikes left out)</small></div>
     <div class="chart" id="heat"><div class="lg"><label>Kills made by <select style="background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:2px 4px">
-      <option value="all">both teams</option><option value="allies">US</option><option value="axis">NVA</option></select></label></div>
+      <option value="all">both teams</option><option value="allies">${TA}</option><option value="axis">${TB}</option></select></label></div>
       <canvas style="width:100%;height:auto;border-radius:6px;display:block"></canvas></div>`;
   h += `<div class="st-cat">Fights on the active strongpoints <small>kills with the victim inside the capture circle · defender = team owning the sector at that moment</small></div>` +
-    tbl(['Strongpoint', 'US kills', 'NVA kills', 'Defender kills', 'Attacker kills', 'While neutral', 'US time on point', 'NVA time on point'],
+    tbl(['Strongpoint', TA + ' kills', TB + ' kills', 'Defender kills', 'Attacker kills', 'While neutral', TA + ' time on point', TB + ' time on point'],
       X.points.filter(Boolean).map(p => `<tr><td>${esc(p.name)}</td><td>${p.kills.allies}</td><td>${p.kills.axis}</td><td>${SCORES.length ? p.def : '–'}</td><td>${SCORES.length ? p.atk : '–'}</td><td>${SCORES.length ? (p.neutral || 0) : '–'}</td><td>${fmt(p.time.allies || 0)}</td><td>${fmt(p.time.axis || 0)}</td></tr>`));
   // 3 spawns
   h += `<div class="st-cat">Spawn effectiveness (est.) <small>spawn points found from where players appeared · click a row to see it on the map</small></div>` +
@@ -2539,7 +2545,7 @@ function updateLive() {
       all ? '' : vsRow('Squads without a leader', noSL('allies', x), noSL('axis', x), num, -1),
     ].filter((r, k, a) => r && a.indexOf(r) === k);
     const half = Math.ceil(rows.length / 2);
-    $('lvVs').innerHTML = `<div class="vs"><div class="hd"><span style="color:${C_TEAM.allies};text-align:right;padding-right:6px">US</span><span></span><span style="color:${C_TEAM.axis};padding-left:6px">NVA</span></div><div class="hd"><span style="color:${C_TEAM.allies};text-align:right;padding-right:6px">US</span><span></span><span style="color:${C_TEAM.axis};padding-left:6px">NVA</span></div>` +
+    $('lvVs').innerHTML = `<div class="vs"><div class="hd"><span style="color:${C_TEAM.allies};text-align:right;padding-right:6px">${TA}</span><span></span><span style="color:${C_TEAM.axis};padding-left:6px">${TB}</span></div><div class="hd"><span style="color:${C_TEAM.allies};text-align:right;padding-right:6px">${TA}</span><span></span><span style="color:${C_TEAM.axis};padding-left:6px">${TB}</span></div>` +
       rows.map((r, k) => k < half ? [r, rows[k + half] || '<div></div>'] : []).flat().join('') + '</div>';
   } else {
     const k = countLE(D.pk[i], x), d = countLE(D.pd[i], x), tkn = countLE(D.ptk[i], x);
@@ -2671,8 +2677,8 @@ function renderSquads() {
     const k = sqKey(team, sq), c = SQ.get(k);
     return `<button class="sqc ${c ? 'on' : ''}" data-t="${team}" data-s="${esc(sq)}" style="${c ? `background:${c};border-color:${c};color:#111` : `border-color:${TEAM_COLOR[team]}66`}" title="${c ? 'Click: remove · right-click: change colour' : 'Track this squad'}">${esc(sq)}</button>`; }).join('');
   el.innerHTML = `<h2>Track squads <span class="sqh">click one or more · shift+click a soldier on the map</span></h2>
-    <div class="sqrow"><span style="color:${TEAM_COLOR.allies}">US</span>${chips('allies')}</div>
-    <div class="sqrow"><span style="color:${TEAM_COLOR.axis}">NVA</span>${chips('axis')}</div>
+    <div class="sqrow"><span style="color:${TEAM_COLOR.allies}">${TA}</span>${chips('allies')}</div>
+    <div class="sqrow"><span style="color:${TEAM_COLOR.axis}">${TB}</span>${chips('axis')}</div>
     ${SQ.size ? `<div class="sqopts"><label>Path <select id="sqTrail">${[[60, 'last 1 min'], [300, 'last 5 min'], [900, 'last 15 min'], [0, 'whole match']].map(([v, l]) => `<option value="${v}" ${v === sqTrail ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label><input type="checkbox" id="sqDim" ${sqDim ? 'checked' : ''}> Dim others</label><button id="sqClear">Clear</button></div>` : ''}`;
   el.querySelectorAll('.sqc').forEach(b => {
@@ -2845,11 +2851,11 @@ function momentumChart(el, M) {
   for (const e of SCORES) { const x = L + (e.t - T0) / Math.max(1, T1 - T0) * iw; if (x > L + 2) g += `<line x1="${x}" x2="${x}" y1="${Tp}" y2="${Tp + ih}" stroke="#9aa39b" stroke-dasharray="3 3" stroke-width="1"><title>${fmt(e.t)} · score ${e.us}–${e.nva}</title></line>`; }
   for (let k = 0; k < n; k++) {
     const x = L + k * bw + 1, w = Math.max(1, bw - 2), a = Y(M.allies[k]), b = Y(M.axis[k]), t0 = T0 + k * M.bin;
-    if (a) g += `<path d="M${x},${mid}v${-Math.max(0, a - 3)}a3,3 0 0 1 3,-3h${w - 6}a3,3 0 0 1 3,3v${Math.max(0, a - 3)}z" fill="${C_TEAM.allies}"><title>${fmt(t0)}–${fmt(t0 + M.bin)} · US ${M.allies[k]} kills · NVA ${M.axis[k]}</title></path>`;
-    if (b) g += `<path d="M${x},${mid}v${Math.max(0, b - 3)}a3,3 0 0 0 3,3h${w - 6}a3,3 0 0 0 3,-3v${-Math.max(0, b - 3)}z" fill="${C_TEAM.axis}"><title>${fmt(t0)}–${fmt(t0 + M.bin)} · US ${M.allies[k]} kills · NVA ${M.axis[k]}</title></path>`;
+    if (a) g += `<path d="M${x},${mid}v${-Math.max(0, a - 3)}a3,3 0 0 1 3,-3h${w - 6}a3,3 0 0 1 3,3v${Math.max(0, a - 3)}z" fill="${C_TEAM.allies}"><title>${fmt(t0)}–${fmt(t0 + M.bin)} · ${TA} ${M.allies[k]} kills · ${TB} ${M.axis[k]}</title></path>`;
+    if (b) g += `<path d="M${x},${mid}v${Math.max(0, b - 3)}a3,3 0 0 0 3,3h${w - 6}a3,3 0 0 0 3,-3v${-Math.max(0, b - 3)}z" fill="${C_TEAM.axis}"><title>${fmt(t0)}–${fmt(t0 + M.bin)} · ${TA} ${M.allies[k]} kills · ${TB} ${M.axis[k]}</title></path>`;
   }
   for (let k = 0; k <= 4; k++) { const x = T0 + (T1 - T0) * k / 4; g += `<text x="${L + (x - T0) / Math.max(1, T1 - T0) * iw}" y="${H - 5}" text-anchor="middle" fill="#6b746c" font-size="11">${fmt(x)}</text>`; }
-  el.innerHTML = `<h4>Momentum</h4><div class="sub2">kills every 5 minutes: US above, NVA below · dashed lines = the score changed</div><div class="lg"><span><i style="background:${C_TEAM.allies}"></i>US</span><span><i style="background:${C_TEAM.axis}"></i>NVA</span></div><svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  el.innerHTML = `<h4>Momentum</h4><div class="sub2">kills every 5 minutes: ${TA} above, ${TB} below · dashed lines = the score changed</div><div class="lg"><span><i style="background:${C_TEAM.allies}"></i>${TA}</span><span><i style="background:${C_TEAM.axis}"></i>${TB}</span></div><svg viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
 const pctStr = v => v == null || isNaN(v) ? '–' : Math.round(100 * v) + '%';
 // ---------- Teams tab: commanders, squad leaders, experience, server ----------
@@ -2868,15 +2874,15 @@ function extraTeamsHTML() {
   const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
   const hrs = tm => S.rows.filter(r => r.team === tm).map(r => P[r.i].hours).filter(v => v != null);
   h += `<div class="st-cat">Experience &amp; platforms <small>${X.hasPlat ? 'level from the game · time played = total time seen on this server by CRCON' : 'level from the game · platforms and time played are saved for matches recorded from October 19'}</small></div>` +
-    tiles([[Math.round(avg(lv('allies'))) || '–', 'US average level'], [Math.round(avg(lv('axis'))) || '–', 'NVA average level'],
-      ...(X.hasPlat ? [[Math.round(median(hrs('allies'))) + ' h', 'US median time on the server'], [Math.round(median(hrs('axis'))) + ' h', 'NVA median time on the server'],
+    tiles([[Math.round(avg(lv('allies'))) || '–', TA + ' average level'], [Math.round(avg(lv('axis'))) || '–', TB + ' average level'],
+      ...(X.hasPlat ? [[Math.round(median(hrs('allies'))) + ' h', TA + ' median time on the server'], [Math.round(median(hrs('axis'))) + ' h', TB + ' median time on the server'],
         [S.rows.filter(r => (P[r.i].hours ?? 99) < 5).length, 'new players (under 5 h on the server)']] : [])]) +
     `<div class="charts" style="margin-top:8px"><div class="chart" id="chLevel"></div>${X.hasPlat ? '<div class="chart" id="chPlat"></div><div class="chart" id="chPlatKD"></div>' : ''}</div>`;
   // server & moderation
   const cnt = f => ['allies', 'axis'].map(tm => S.rows.filter(r => r.team === tm && f(r)).length);
   const rows2 = [['Left before the end', r => X.pl[r.i].leftEarly], ['Left within 30 s of a death', r => X.pl[r.i].rage > 0], ['Switched teams', r => X.pl[r.i].switched], ...(HAS_TEAMS ? [['Wrote in chat', r => X.pl[r.i].chat > 0]] : [])];
   h += `<div class="st-cat">Server &amp; moderation <small>${HAS_TEAMS ? 'queue from the game state every 15 s' : 'queue, chat and admin notices are saved for matches recorded from October 19'} · chat is counted, its text is never saved</small></div>` +
-    `<div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">US</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">NVA</div>` +
+    `<div class="teams-sum"><div class="us hd" style="color:${C_TEAM.allies}">${TA}</div><div class="lab"></div><div class="hd" style="color:${C_TEAM.axis}">${TB}</div>` +
     rows2.map(([lab, f]) => { const [a, b] = cnt(f); return `<div class="us">${a}</div><div class="lab">${lab}</div><div>${b}</div>`; }).join('') + '</div>' +
     tiles([...(TG.length ? [[Math.max(...TG.map(g => g[1])), 'longest queue'], [Math.round(avg(TG.map(g => g[1])) * 10) / 10, 'average queue']] : []),
       [num(R.events.filter(e => e.a === 'CONNECTED').length), 'connections'], [num(R.events.filter(e => e.a === 'DISCONNECTED').length), 'disconnections'],
@@ -2896,7 +2902,7 @@ function extraTeamsCharts() {
     barChart($('chPlat'), 'Players by platform', 'crossplay mix of each team', pl.map(p => PLAT_NAME[p]), ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], vals: pl.map(p => S.rows.filter(r => r.team === tm && P[r.i].plat === p).length) })));
     barChart($('chPlatKD'), 'K/D by platform', 'players alive 5+ minutes', pl.map(p => PLAT_NAME[p]), ['allies', 'axis'].map(tm => ({ name: TEAM_NAME[tm], color: C_TEAM[tm], vals: pl.map(p => kdOf(S.rows.filter(r => r.team === tm && P[r.i].plat === p && r.alive > 300))) }))); }
   if ($('chPop')) lineChart($('chPop'), 'Players and queue', 'players on each team and players waiting to join', [
-    { name: 'US', color: C_TEAM.allies, pts: TG.map(g => [g[0], g[3]]) }, { name: 'NVA', color: C_TEAM.axis, pts: TG.map(g => [g[0], g[4]]) }, { name: 'Queue', color: '#9aa39b', pts: TG.map(g => [g[0], g[1]]) }], num);
+    { name: TA, color: C_TEAM.allies, pts: TG.map(g => [g[0], g[3]]) }, { name: TB, color: C_TEAM.axis, pts: TG.map(g => [g[0], g[4]]) }, { name: 'Queue', color: '#9aa39b', pts: TG.map(g => [g[0], g[1]]) }], num);
 }
 // ---------- Tactics tab additions ----------
 function extraTacticsHTML() {
@@ -2910,7 +2916,7 @@ function extraTacticsHTML() {
     tbl(['Square', 'Team', 'Deaths there', 'Kills from there', 'Kills per death'], X.traps.map(c => `<tr><td>${c.cell}</td><td>${dot(c.team)}${TEAM_NAME[c.team]}</td><td>${c.deaths}</td><td>${c.kills}</td><td>${c.ratio.toFixed(2)}</td></tr>`));
   const kinds = ['HQ', 'Garrison / tunnel', 'Outpost', 'Boat', 'Other spawn'];
   h += `<div class="st-cat">Getting to the fight <small>time from a spawn to the first step inside the active strongpoint, same life (est.)</small></div>` +
-    tbl(['Spawned at', 'US: lives that reached it', 'US median time', 'NVA: lives that reached it', 'NVA median time'], kinds.map(k => {
+    tbl(['Spawned at', TA + ': lives that reached it', TA + ' median time', TB + ': lives that reached it', TB + ' median time'], kinds.map(k => {
       const a = X.travel['allies|' + k] || [], b = X.travel['axis|' + k] || []; if (!a.length && !b.length) return '';
       return `<tr><td>${k}</td><td>${a.length}</td><td>${a.length ? fmt(median(a)) : '–'}</td><td>${b.length}</td><td>${b.length ? fmt(median(b)) : '–'}</td></tr>`; }));
   return h;
@@ -2967,7 +2973,7 @@ function computeKeyMoments() {
     const dv = r[5] - p[5];
     if (dv > 0 && !out[r[0]].some(m => m.cat === 'destroyed' && Math.abs(m.t - line.t) < 25 && !/Garrison|Outpost|Tunnel/.test(m.text)))
       add(r[0], line.t - 7, 'destroyed', `${dv} vehicle${dv > 1 ? 's' : ''} destroyed (game scoreboard)`);
-    const ds = r[9] - p[9]; if (ds >= 100 && (unitAt(r[0], line.t - 1) || [])[3] !== 'specialist') add(r[0], line.t - 7, 'team', `+${ds} support points (supplies, nodes, revives…)`);
+    const ds = r[9] - p[9]; if (ds >= 100 && (unitAt(r[0], line.t - 1) || [])[3] !== SUPPLY_ROLE) add(r[0], line.t - 7, 'team', `+${ds} support points (supplies, nodes, revives…)`);
   }
   // ---- spawn points (est.): who placed them, who destroyed them (see getSites)
   const near = (i, x, y, ta, tb, dmax) => { const tr = tracks[i]; for (let k = Math.max(0, bisect(tr, ta)); k < tr.length && tr[k][0] <= tb; k++) { const q = tr[k];
@@ -2978,7 +2984,7 @@ function computeKeyMoments() {
     if (c.destroyed) add(c.destroyed.i, c.destroyed.t, 'destroyed', `Enemy ${c.label.toLowerCase()} destroyed (est.) in ${cellOf(c.x, c.y)} · never used again`);
   }
   // ---- specialist support points (est. supplies)
-  for (const d of specialistDrops()) add(d.i, d.t, 'team', `+${d.pts} support points as specialist (supplies? est.) in ${cellOf(d.x, d.y)}`);
+  for (const d of specialistDrops()) add(d.i, d.t, 'team', `+${d.pts} support points as ${WW2 ? 'support' : 'specialist'} (supplies? est.) in ${cellOf(d.x, d.y)}`);
   // ---- revived where he fell (est.)
   for (const sp of spawns) if (sp.rev) add(sp.i, sp.t, 'team', `Revived where he fell (est.)`);
   // ---- points captured while he was on the point

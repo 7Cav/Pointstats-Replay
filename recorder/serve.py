@@ -469,6 +469,7 @@ class Handler(BaseHTTPRequestHandler):
                 with _lock:
                     reload_builders()
                     data = hof.hall_of_fame(DATA, names, srv)
+                data["server_games"] = {k[len("GAME_"):]: v for k, v in ENV.items() if k.startswith("GAME_")}
                 return self.json(data)
             if parts == ["api", "mymaps"]:
                 with _maps_lock:
@@ -480,11 +481,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(m) if m else self.json({"error": "Not found."}, 404)
             if parts == ["api", "killzones"]:
                 map_id = (parse_qs(url.query).get("map") or [""])[0]
-                if not MAP_ID_RE.match(map_id):
+                game = (parse_qs(url.query).get("game") or ["hllv"])[0]
+                if not MAP_ID_RE.match(map_id) or game not in ("hllv", "ww2"):
                     return self.not_found()
                 with _lock:
                     reload_builders()
-                    data = killzones.kill_zones(DATA, map_id)
+                    data = killzones.kill_zones(DATA, map_id, game)
                 return self.json(data)
             if parts == ["tacmap"]:
                 return self.send(301, b"", "text/plain", {"Location": "/maps"})

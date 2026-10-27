@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mapdata import load_configs, map_payload  # noqa: E402
+from mapdata import WW2_MAP_ALIASES, game_dir_key, load_configs, map_payload  # noqa: E402
 from build_replay import detect_active, read_lines  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +32,8 @@ def match_folders(data_dir: Path, map_id: str) -> list:
             m = json.loads(meta.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if (m.get("map_id") or "").split("_")[0] == map_id and m.get("status") != "recording" \
+        base = (m.get("map_id") or "").split("_")[0].lower()
+        if WW2_MAP_ALIASES.get(base, base) == map_id and m.get("status") != "recording" \
                 and (m.get("game_mode") or "warfare") == "warfare":
             out.append(meta.parent)
     return sorted(out)
@@ -64,15 +65,16 @@ def one_match(folder: Path, tac: dict, measured: bool, ysign: int) -> tuple:
     return active, out
 
 
-def kill_zones(data_dir: Path, map_id: str) -> dict:
-    maps_cfg, sp = load_configs()
+def kill_zones(data_dir: Path, map_id: str, game: str = "hllv") -> dict:
+    maps_cfg, sp = load_configs(game)
     tac = map_payload(map_id, maps_cfg, sp)
     if not tac:
         return {"matches": 0, "points": {}}
     folders = match_folders(data_dir, tac["id"])
     sig = [f"{f.parent.name}/{f.name}:{int((f / 'meta.json').stat().st_mtime)}" for f in folders]
-    sig.append("sp:" + str(int((ROOT / "maps" / "strongpoints.json").stat().st_mtime)))
-    cache = CACHE / f"{tac['id']}.json"
+    spf = ROOT / "maps" / ("ww2/strongpoints.json" if game_dir_key(game) == "ww2" else "strongpoints.json")
+    sig.append("sp:" + str(int(spf.stat().st_mtime)))
+    cache = CACHE / (f"ww2_{tac['id']}.json" if game_dir_key(game) == "ww2" else f"{tac['id']}.json")
     if cache.exists():
         try:
             c = json.loads(cache.read_text(encoding="utf-8"))

@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from mapdata import load_configs, map_payload  # noqa: E402
+from mapdata import game_dir_key, load_configs, map_payload  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 MATCHES = ROOT / "data" / "matches"
@@ -125,10 +125,12 @@ def render(folder: Path) -> str:
             se["us"], se["nva"] = e.get("us"), e.get("nva")
         slim_events.append(se)
 
-    maps_cfg, sp = load_configs()
+    game = meta.get("game") or "hllv"
+    ww2 = game_dir_key(game) == "ww2"
+    maps_cfg, sp = load_configs(game)
     tac = map_payload(meta["map_id"], maps_cfg, sp)
-    if not tac:
-        sys.exit(f"No map configured for '{meta['map_id']}' in maps/maps.json")
+    if not tac or tac.get("unavailable"):
+        sys.exit(f"No map image for '{meta['map_id']}' yet ({'maps/ww2' if ww2 else 'maps'}/maps.json)")
     base_cfg = maps_cfg[tac["id"]]
     measured = "measured" in sp.get(tac["id"], {}).get("positions_status", "")
     # The game's Y axis may be drawn inverted (north-south): see player_y_sign in maps.json.
@@ -146,7 +148,8 @@ def render(folder: Path) -> str:
     tac["assets"] = {n: data_uri(MAPS / "icons" / f"{n}.png") for n in (
         "us-garrison", "nva-garrison", "us-outpost", "nva-outpost", "tunnel", "supplies",
         "us-tank", "nva-tank", "us-boat", "nva-boat", "transport-helicopter",
-        "us-transport-truck", "nva-transport-truck") if (MAPS / "icons" / f"{n}.png").exists()}
+        "us-transport-truck", "nva-transport-truck") if (MAPS / "icons" / f"{n}.png").exists()
+        and not (ww2 and n in ("tunnel", "us-boat", "nva-boat", "transport-helicopter"))}
     role_dir = MAPS / "icons" / "roles"
     # roles.json: game role -> icon file (the files keep the names they were given)
     role_map = json.loads((role_dir / "roles.json").read_text(encoding="utf-8"))["roles"] if (role_dir / "roles.json").exists() else {}

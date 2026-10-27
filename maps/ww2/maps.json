@@ -224,5 +224,7 @@
    "US",
    "GER"
   ]
- }
+ },
+ "_comment_y": "The game's Y axis grows towards the south: player positions are drawn with y * player_y_sign (same as Vietnam).",
+ "player_y_sign": -1
 }
