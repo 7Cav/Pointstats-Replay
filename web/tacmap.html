@@ -76,14 +76,19 @@
   .cand.on { color: var(--text); font-weight: 600; }
   .cand input { margin: 0; accent-color: var(--accent); }
   .cand.none i { color: var(--faint); }
-  /* strongpoint picker: one square per strongpoint, laid out like the map */
-  .spgrid { display: grid; gap: 6px; padding: 8px; background: #151916; border: 1px solid var(--line); border-radius: 8px; }
-  .spgrid .sq { aspect-ratio: 1; border-radius: 3px; background: #4a4d4a; cursor: pointer; border: 0; padding: 0; min-width: 0; transition: background .1s; }
-  .spgrid .sq:hover { outline: 2px solid #9aa39b; }
-  .spgrid .sq.on { background: #15901f; }
-  .spgrid .sq.on:hover { outline-color: #8be08f; }
-  .spgrid .hatch { aspect-ratio: 1; border-radius: 3px; background: repeating-linear-gradient(135deg, #3a3d3a 0 5px, #2a2d2a 5px 10px); }
-  .spgrid.vert .hatch { aspect-ratio: auto; }
+  /* strongpoint picker: the map in miniature — a column (or row) per sector, a tile per strongpoint */
+  .spgrid { display: grid; gap: 4px; padding: 8px; background: #121613; border: 1px solid var(--line); border-radius: 10px; align-items: stretch; }
+  .spgrid .tile { position: relative; min-width: 0; min-height: 34px; padding: 0; border-radius: 7px; border: 1.5px dashed #3d463f; background: #1a1f1b;
+    color: #7f897f; font: 700 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer; transition: background .12s, border-color .12s, color .12s; }
+  .spgrid .tile:hover { border-color: #7d887e; color: var(--text); }
+  .spgrid .tile.on { border: 1.5px solid var(--accent); background: rgba(217,180,74,.2); color: #f4e3ae; box-shadow: inset 0 0 0 1px rgba(217,180,74,.25); }
+  .spgrid .tile.on::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .spgrid .sh { min-width: 0; padding: 4px 0; border-radius: 6px; border: 0; font: 700 10.5px/1 system-ui, sans-serif; cursor: pointer; color: #fff; background: #565a52; }
+  .spgrid .sh.U { background: var(--us); } .spgrid .sh.A { background: var(--nva); }
+  .spgrid .cap { border-radius: 6px; display: grid; place-items: center; font: 800 9.5px/1 system-ui, sans-serif; letter-spacing: .1em; color: #fff; opacity: .85; }
+  .spgrid .cap.us { background: linear-gradient(var(--us), #2b5f8f); } .spgrid .cap.nva { background: linear-gradient(var(--nva), #8f3626); }
+  .spgrid:not(.vert) .cap { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .spgrid .gap { min-height: 0; }
   .spact { color: var(--muted); font-size: 12px; margin: 6px 2px 0; min-height: 1em; }
   .owners { display: grid; gap: 4px; margin-top: 8px; }
   .owners .orow { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
@@ -143,8 +148,8 @@
   <div id="spgrid" class="spgrid"></div>
   <div class="spact" id="spact"></div>
   <div class="row" style="margin-top:6px"><button id="allSp" title="Every strongpoint active">All</button><button id="noneSp" title="No strongpoint active">None</button></div>
-  <h2>Sector owners</h2>
-  <div class="owners" id="sectors"></div>
+  <div class="hint" style="margin-top:6px">Tiles: click to turn a strongpoint on or off (several per sector allowed). Numbers: sector owner, click to change (US → neutral → NVA).</div>
+
 
   <h2>Show</h2>
   <div class="toggles">
@@ -462,31 +467,42 @@ function render() {
 }
 
 // ---------- side panel ----------
+const initials = n => n.replace(/\(.*?\)/g, m => m.replace(/[()]/g, '')).split(/[\s\-]+/).filter(Boolean).map(w => /^\d+$/.test(w) ? w : w[0]).join('').slice(0, 3).toUpperCase();
 function panel() {
-  // squares laid out like the map: columns and rows from the strongpoint areas
+  // the picker follows the map: sectors left→right (or top→bottom on tall maps), the HQs at the two ends
+  const vert = (M.world.ytop - M.world.ybot) > (M.world.x1 - M.world.x0);
+  const along = c => vert ? -c.cy : c.cx, across = c => vert ? c.cx : -c.cy;   // order on screen
   const cells = []; M.sectors.forEach((s, si) => s.strongpoints.forEach((p, j) => {
     const z = p.zone, cx = z ? (z[0][0] + z[1][0]) / 2 : p.x, cy = z ? (z[0][1] + z[1][1]) / 2 : p.y; cells.push({ si, j, p, cx, cy }); }));
-  const snap = v => Math.round(v / 1000);
-  const xs = [...new Set(cells.map(c => snap(c.cx)))].sort((a, b) => a - b), ys = [...new Set(cells.map(c => snap(c.cy)))].sort((a, b) => b - a);
-  const vert = (M.world.ytop - M.world.ybot) > (M.world.x1 - M.world.x0);
-  const nc = xs.length + (vert ? 2 : 0), nr = ys.length + (vert ? 0 : 2);
-  const g = $('spgrid'); g.className = 'spgrid' + (vert ? ' vert' : ''); g.style.gridTemplateColumns = `repeat(${nc}, 1fr)`;
+  const secs = [...new Set(cells.map(c => c.si))].sort((a, b) => Math.min(...cells.filter(c => c.si === a).map(along)) - Math.min(...cells.filter(c => c.si === b).map(along)));
+  const lanes = [...new Set(cells.map(c => Math.round(across(c) / 1000)))].sort((a, b) => a - b);
+  const usFirst = /left to right|top to bottom/.test(M.us_side || '');
+  const g = $('spgrid'); g.className = 'spgrid' + (vert ? ' vert' : '');
+  const head = si => { const o = st.owner[si], k = usOrder(M).indexOf(si) + 1;
+    return `<button class="sh ${o}" data-si="${si}" title="Sector ${k}: ${o === 'U' ? 'US' : o === 'A' ? 'NVA' : 'neutral'} — click to change">${k}</button>`; };
+  const tile = c => `<button class="tile ${isOn(c.si, c.j) ? 'on' : ''}" data-si="${c.si}" data-j="${c.j}" title="${esc(c.p.name)}">${esc(initials(c.p.name))}</button>`;
+  const capA = `<div class="cap ${usFirst ? 'us' : 'nva'}">${usFirst ? 'US HQ' : 'NVA HQ'}</div>`, capB = `<div class="cap ${usFirst ? 'nva' : 'us'}">${usFirst ? 'NVA HQ' : 'US HQ'}</div>`;
   let h = '';
-  for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
-    const rr = vert ? r : r - 1, cc = vert ? c - 1 : c;
-    const cell = rr >= 0 && rr < ys.length && cc >= 0 && cc < xs.length && cells.find(q => snap(q.cx) === xs[cc] && snap(q.cy) === ys[rr]);
-    h += cell ? `<button class="sq ${isOn(cell.si, cell.j) ? 'on' : ''}" data-si="${cell.si}" data-j="${cell.j}" title="${esc(cell.p.name)}"></button>` : '<div class="hatch"></div>';
+  if (!vert) {   // columns: HQ · sectors · HQ ; rows: sector owner, then the lanes
+    g.style.gridTemplateColumns = `18px repeat(${secs.length}, 1fr) 18px`;
+    h += '<div class="gap"></div>' + secs.map(head).join('') + '<div class="gap"></div>';
+    lanes.forEach((ln, r) => {
+      h += r === 0 ? capA.replace('class="cap', `style="grid-row: span ${lanes.length}" class="cap`) : '';
+      h += secs.map(si => { const c = cells.find(q => q.si === si && Math.round(across(q) / 1000) === ln); return c ? tile(c) : '<div class="gap"></div>'; }).join('');
+      h += r === 0 ? capB.replace('class="cap', `style="grid-row: span ${lanes.length}" class="cap`) : '';
+    });
+  } else {       // rows: HQ · sectors · HQ ; columns: sector owner, then the lanes
+    g.style.gridTemplateColumns = `26px repeat(${lanes.length}, 1fr)`;
+    h += `<div class="gap"></div>` + capA.replace('class="cap', `style="grid-column: span ${lanes.length}; min-height: 16px" class="cap`);
+    secs.forEach(si => { h += head(si) + lanes.map(ln => { const c = cells.find(q => q.si === si && Math.round(across(q) / 1000) === ln); return c ? tile(c) : '<div class="gap"></div>'; }).join(''); });
+    h += `<div class="gap"></div>` + capB.replace('class="cap', `style="grid-column: span ${lanes.length}; min-height: 16px" class="cap`);
   }
   g.innerHTML = h;
-  g.querySelectorAll('.sq').forEach(b => b.onclick = () => { toggleSp(+b.dataset.si, +b.dataset.j); panel(); render(); });
+  g.querySelectorAll('.tile').forEach(b => b.onclick = () => { toggleSp(+b.dataset.si, +b.dataset.j); panel(); render(); });
+  g.querySelectorAll('.sh').forEach(b => b.onclick = () => { const si = +b.dataset.si; st.owner[si] = { U: 'N', N: 'A', A: 'U' }[st.owner[si]]; panel(); render(); });
   const names = M.sectors.flatMap((s, si) => actOf(si).map(j => s.strongpoints[j].name));
   $('spact').textContent = names.length ? names.join(' · ') : 'No active strongpoint';
   if (typeof KZ !== 'undefined' && KZ.on) kzInfo();
-  const order = usOrder(M);
-  $('sectors').innerHTML = order.map((si, k) => { const o = st.owner[si];
-    return `<div class="orow"><span>Sector ${k + 1}${k === 0 ? ' (US side)' : k === order.length - 1 ? ' (NVA side)' : ''}</span><span class="owner" data-si="${si}">
-      <button class="${o === 'U' ? 'on us' : ''}" data-o="U">US</button><button class="${o === 'N' ? 'on neu' : ''}" data-o="N">–</button><button class="${o === 'A' ? 'on nva' : ''}" data-o="A">NVA</button></span></div>`; }).join('');
-  $('sectors').querySelectorAll('.owner button').forEach(b => b.onclick = () => { st.owner[+b.parentNode.dataset.si] = b.dataset.o; panel(); render(); });
 }
 const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 

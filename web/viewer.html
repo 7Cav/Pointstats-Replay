@@ -512,6 +512,19 @@ const MATCH_START_T = (R.events.find(e => e.a === 'MATCH START') || {}).t;
 // by one squad only = outpost (or a garrison only that squad used). At the team's map edge or used
 // in the first 90 s of the match = HQ.
 let SITES = null;
+// scoreboard (every 15 s): offense + combat points won by a player between two times (0 without a scoreboard)
+let SBT = null;
+function scoreJump(i, ta, tb) {
+  if (!SBT) { SBT = P.map(() => []); for (const line of R.stats || []) for (const r of line.s) if (SBT[r[0]]) SBT[r[0]].push([line.t, (r[6] || 0) + (r[7] || 0), r[5] || 0]); }
+  const l = SBT[i]; if (!l || !l.length) return 0;
+  const at = t => { let v = null; for (const q of l) { if (q[0] > t) break; v = q; } return v; };
+  const a = at(ta), b = at(tb + 15); return a && b ? Math.max(0, b[1] - a[1]) : 0;
+}
+function vehJump(i, ta, tb) {   // the scoreboard's "vehicles destroyed" count went up
+  scoreJump(i, ta, tb); const l = SBT[i]; if (!l || !l.length) return false;
+  const at = t => { let v = null; for (const q of l) { if (q[0] > t) break; v = q; } return v; };
+  const a = at(ta), b = at(tb + 15); return !!(a && b && b[2] > a[2]);
+}
 function getSites() {
   if (SITES) return SITES;
   const isSq = sq => sq && sq !== 'command' && sq !== 'unassigned';
@@ -607,11 +620,14 @@ function getSites() {
         if (c.kind === 'outpost' && c.owner && u[2] !== c.owner) continue;   // an outpost belongs to its squad
         const when = near(i, c.x, c.y, c.t0 - 180, c.t0, 1500); if (when != null && (!best || when > best.t)) best = { i, t: when }; }
       c.placed = best;
-      // destroyed (est.): never used again, and an enemy came within 15 m after its last spawn
+      // destroyed (est.): never used again, and an enemy came within 15 m after its last spawn.
+      // Stronger when that enemy's offense or combat score jumped on the scoreboard right then (destroying it scores points)
       if (c.t1 < Math.min(T1 - 120, c.endCap)) {
         let who = null;
         for (let i = 0; i < N; i++) { const u = unitAt(i, c.t1 + 5); if (!u || !u[1] || u[1] === c.team) continue;
-          const when = near(i, c.x, c.y, c.t1, Math.min(c.t1 + 600, c.endCap), 1500); if (when != null && (!who || when < who.t)) who = { i, t: when }; }
+          const when = near(i, c.x, c.y, c.t1, Math.min(c.t1 + 600, c.endCap), 1500); if (when == null) continue;
+          const gain = scoreJump(i, when - 5, when + 25), cand = { i, t: when, gain };
+          if (!who || (gain > 0) > (who.gain > 0) || ((gain > 0) === (who.gain > 0) && when < who.t)) who = cand; }
         c.destroyed = who;
       }
     }
@@ -777,7 +793,7 @@ const ICON = {
 
 // ---------- view ----------
 const cv = $('map'), ctx = cv.getContext('2d');
-let view = { s: 1, ox: 0, oy: 0 }, DPR = 1, t = T0, playing = false, speed = 4, follow = null, hover = null;
+let view = { s: 1, ox: 0, oy: 0 }, DPR = 1, t = T0, playing = false, speed = 2, follow = null, hover = null;
 const opts = {};
 try { $('t-ricons').checked = localStorage.getItem('hll-role-icons') === '1'; $('t-legend').checked = localStorage.getItem('hll-legend') !== '0'; } catch {}
 const setLegend = on => { $('t-legend').checked = on; $('legend').style.display = on ? '' : 'none'; try { localStorage.setItem('hll-legend', on ? '1' : '0'); } catch {} };
@@ -902,6 +918,29 @@ function assetLegend() {
     it('us-garrison', 'allies', 'garrison (NVA: or tunnel)') + it('us-outpost', 'allies', 'outpost') + it('supplies', 'allies', 'supplies: helicopter landing or specialist +points');
   if (h) el.innerHTML = h + ' <span>· dark boxes, team-coloured border · all estimated · hover for details</span>';
 }
+// destroyed vehicles: from the kills (several crew killed at once by one player, a tank crew killed by AT…),
+// confirmed when the killer's "vehicles destroyed" count goes up on the scoreboard. Shown 60 s as a crossed-out icon.
+let WRECKS = null;
+function getWrecks() {
+  if (WRECKS) return WRECKS; WRECKS = [];
+  buildLives().forEach((Ls, i) => Ls.forEach(L => (L.notes || []).forEach(n => {
+    const kt = (unitAt(i, n.t) || [])[1]; if (kt !== 'allies' && kt !== 'axis') return;
+    WRECKS.push({ ...n, by: i, team: kt === 'allies' ? 'axis' : 'allies', sure: vehJump(i, n.t - 5, n.t + 20) }); })));
+  return WRECKS;
+}
+function drawWrecks(zoom) {
+  const z = Math.max(0.85, Math.min(1.7, zoom));
+  for (const w of getWrecks()) {
+    if (t < w.t || t > w.t + 60) continue;
+    if ((w.team === 'allies' && !opts.us) || (w.team === 'axis' && !opts.nva)) continue;
+    const side = w.team === 'allies' ? 'us' : 'nva', icon = { tank: side + '-tank', boat: side + '-boat', helicopter: 'transport-helicopter', vehicle: side + '-transport-truck' }[w.what];
+    const [x, y] = scr(w.x, w.y), heli = w.what === 'helicopter', W = (heli ? 26 : 32) * z, H = (heli ? 26 : 19) * z;
+    ctx.globalAlpha = Math.max(0.35, 1 - (t - w.t) / 60) * 0.85; badge(x, y, W, H, w.team, icon, null, { dashed: true });
+    ctx.strokeStyle = '#ff3b30'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(x - W / 2, y - H / 2); ctx.lineTo(x + W / 2, y + H / 2); ctx.moveTo(x + W / 2, y - H / 2); ctx.lineTo(x - W / 2, y + H / 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    siteHits.push({ x, y, r: Math.max(W, H) / 2 + 3, html: `<b>${VEH_LABEL[w.what][0].toUpperCase() + VEH_LABEL[w.what].slice(1)} destroyed</b> ${w.sure ? '' : '<span style="color:#9aa39b">(est.)</span>'} ${fmt(w.t)}<br>by ${esc(P[w.by].name)}${w.w ? ' · ' + esc(w.w) : ''} · ${w.n} crew killed${w.sure ? '<br><span style="color:#9aa39b">confirmed by the scoreboard (vehicles destroyed +1)</span>' : ''}` });
+  }
+}
 let siteHits = [];
 function drawSites(zoom) {
   siteHits = [];
@@ -927,7 +966,7 @@ function drawSites(zoom) {
     siteHits.push({ x, y, r: Math.max(w, h) / 2 + 3, html: `<b>${TEAM_NAME[c.team]} ${c.label}</b> <span style="color:#9aa39b">(est.)</span> · ${cellOf(c.x, c.y)}<br>` +
       `${used} spawn${used === 1 ? '' : 's'} so far${sq ? ' · ' + esc(sq) : ''}<br>first used ${fmt(c.t0)} · last used ${fmt(c.sp.filter(s2 => s2.t <= t).pop().t)}` +
       (c.placed ? `<br>placed by ${esc(P[c.placed.i].name)}? (stood there at ${fmt(c.placed.t)})` : '') +
-      (dead ? `<br><span style="color:#ff9b94">destroyed ${fmt(c.destroyed.t)}? ${esc(P[c.destroyed.i].name)} reached it, never used again</span>` : stale ? `<br><span style="color:#9aa39b">not used for ${fmt(t - c.t1)}</span>` : '') +
+      (dead ? `<br><span style="color:#ff9b94">destroyed ${fmt(c.destroyed.t)}${c.destroyed.gain ? '' : '?'} ${esc(P[c.destroyed.i].name)} reached it${c.destroyed.gain ? ` and scored +${c.destroyed.gain}` : ''}, never used again</span>` : stale ? `<br><span style="color:#9aa39b">not used for ${fmt(t - c.t1)}</span>` : '') +
       (c.kind === 'outpost' ? '<br><span style="color:#9aa39b">one squad only: outpost, or a garrison only that squad used</span>' : '') +
       (c.kind === 'boat' ? '<br><span style="color:#9aa39b">players spawned on the water: a stopped boat (driver out)</span>' : '') +
       (c.notOwn ? `<br><span style="color:#9aa39b">used by several squads, in a sector its team did not hold: not a garrison${c.team === 'axis' ? ' (a tunnel?)' : ''}</span>` : '') +
@@ -1016,6 +1055,7 @@ function draw() {
 
   siteHits = [];
   if (opts.spawns && !(selPlayer != null && others === 'hide')) drawSites(zoom);
+  if (opts.vehicles && !(selPlayer != null && others === 'hide')) drawWrecks(zoom);
   if (opts.supply && !(selPlayer != null && others === 'hide')) drawLandings(zoom);
 
   if (SQ.size) drawSquadTrails(zoom);
