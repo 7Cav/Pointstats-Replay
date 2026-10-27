@@ -26,8 +26,9 @@ OUT = OUTS["hllv"]
 GAMES = {"hllv": {"id": "hllv", "title": "Hell Let Loose: Vietnam", "short": "Vietnam", "default": "wdeve"},
          "ww2": {"id": "ww2", "title": "Hell Let Loose (WW2)", "short": "WW2", "default": "stmereeglise"}}
 # assets and roles that only exist in Vietnam
-VIETNAM_ONLY = {"tunnel", "us-boat", "nva-boat", "transport-helicopter", "supply-helicopter"}
-VIETNAM_ROLES = {"helicopterpilot", "helicopterlogisticsofficer"}
+VIETNAM_ONLY = {"tunnel", "us-boat", "nva-boat", "transport-helicopter", "supply-helicopter",
+                "us-ammo-depot", "nva-ammo-depot", "us-mortar", "nva-mortar", "aa-gun"}
+VIETNAM_ROLES = {"helicopterpilot", "helicopterlogisticsofficer", "mortarobserver", "mortarsupport", "mortargunner"}
 
 
 def main(game: str = "hllv") -> None:
