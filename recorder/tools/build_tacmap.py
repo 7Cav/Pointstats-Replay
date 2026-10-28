@@ -40,8 +40,13 @@ def main(game: str = "hllv") -> None:
     if manifest.exists():
         for ic in json.loads(manifest.read_text(encoding="utf-8"))["icons"]:
             f = MAPS / "icons" / ic["file"]
+            if ic.get("game") and ic["game"] != game:
+                continue
+            label = ic["label"]
+            if game == "ww2" and ic["id"] in ("us-tank", "nva-tank"):
+                label = label.replace("Tank", "Medium tank")   # WW2 has light, medium and heavy tanks
             if f.exists() and not (game != "hllv" and ic["id"] in VIETNAM_ONLY):
-                icons.append({"id": ic["id"], "label": ic["label"], "group": ic["group"], "src": data_uri(f)})
+                icons.append({"id": ic["id"], "label": label, "group": ic["group"], "src": data_uri(f)})
     # role icons (white on transparent, the same files as the replays): placed in blue or red in the page
     roles = []
     role_dir = MAPS / "icons" / "roles"

@@ -1,5 +1,5 @@
 {
- "_comment": "Icons that can be placed on the maps (HLL Maps). Add a PNG to this folder and a line here.",
+ "_comment": "Icons that can be placed on the maps (HLL Maps). Add a PNG to this folder and a line here. \"game\": \"ww2\" = only on the WW2 maps.",
  "icons": [
   {
    "id": "us-garrison",
@@ -42,6 +42,48 @@
    "label": "Tank (NVA)",
    "group": "Vehicles",
    "file": "nva-tank.png"
+  },
+  {
+   "id": "us-heavy-tank",
+   "label": "Heavy tank (US)",
+   "group": "Vehicles",
+   "file": "Heavy tank allies.png",
+   "game": "ww2"
+  },
+  {
+   "id": "nva-heavy-tank",
+   "label": "Heavy tank (NVA)",
+   "group": "Vehicles",
+   "file": "Heavy tank axis.png",
+   "game": "ww2"
+  },
+  {
+   "id": "us-halftrack",
+   "label": "Half-track (US)",
+   "group": "Vehicles",
+   "file": "Halftrack Allies.png",
+   "game": "ww2"
+  },
+  {
+   "id": "nva-halftrack",
+   "label": "Half-track (NVA)",
+   "group": "Vehicles",
+   "file": "Halftrack Axis.png",
+   "game": "ww2"
+  },
+  {
+   "id": "us-jeep",
+   "label": "Jeep (US)",
+   "group": "Vehicles",
+   "file": "Jeep allies.png",
+   "game": "ww2"
+  },
+  {
+   "id": "nva-jeep",
+   "label": "Jeep / Kübelwagen (NVA)",
+   "group": "Vehicles",
+   "file": "Jeep Axis.png",
+   "game": "ww2"
   },
   {
    "id": "us-transport-truck",
