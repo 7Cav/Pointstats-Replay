@@ -17,6 +17,9 @@
   "helicopterlogisticsofficer": "Copliot.png",
   "mortarobserver": "mortar observer.png",
   "mortarsupport": "mortar support.png",
-  "mortargunner": "mortar gunner.png"
+  "mortargunner": "mortar gunner.png",
+  "assault": "Assault.png",
+  "automaticrifleman": "Automatic Rifleman.png",
+  "support": "Support.png"
  }
 }

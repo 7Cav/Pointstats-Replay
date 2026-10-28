@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Maps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@700&family=Roboto+Mono:wght@700&family=Oswald:wght@600&family=Bebas+Neue&family=Black+Ops+One&family=Stardos+Stencil:wght@700&family=Special+Elite&family=Permanent+Marker&family=Caveat:wght@700&display=swap">
 <style>
   :root {
     --bg: #0f1210; --panel: #171b18; --panel-2: #1f2521; --line: #2c342e;
@@ -47,6 +49,7 @@
   #stylePanel .opts button { min-width: 0; padding: 4px 3px 3px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--muted); }
   #stylePanel .opts button.on { background: var(--panel-2); border-color: var(--accent); color: var(--text); }
   #stylePanel svg { width: 64px; height: 16px; }
+  #stylePanel .fonts button { font-size: 15px; color: var(--text); padding: 5px 3px; white-space: nowrap; overflow: hidden; }
   #colPanel { position: absolute; display: none; top: calc(100% + 10px); left: 0; width: 248px; background: rgba(23,27,24,.97); border: 1px solid var(--line); border-radius: 10px; padding: 10px; z-index: 4; }
   #colPanel.open { display: block; }
   #colPanel .fl, #fillPanel .fl2 { font-size: 11.5px; color: var(--muted); margin: 0 0 5px; }
@@ -233,7 +236,8 @@
     <div class="grp" style="position:relative"><button id="styleBtn" title="Line style (solid, dashed, dotted…) and arrow heads"><svg id="styleIc" width="26" height="12"></svg> Style</button>
       <div id="stylePanel"><div class="fl">Line / border (pen, lines, arrows, rectangles, circles)</div><div class="opts" id="dashOpts"></div>
         <div class="fl">Arrow</div><div class="opts" id="headOpts"></div>
-        <div class="fl" style="margin:0;color:var(--faint)">Select a drawing (✋, then click it) to change its colour, thickness, style or fill.</div></div></div>
+        <div class="fl">Text font</div><div class="opts fonts" id="fontOpts"></div>
+        <div class="fl" style="margin:0;color:var(--faint)">Select a drawing (✋, then click it) to change its colour, thickness, style, font or fill. Drag its white squares to reshape it, resize a text or turn an arrow.</div></div></div>
     <span class="sep"></span>
     <div class="grp" style="position:relative"><button id="fillBtn" title="Fill of rectangles and circles: colour and opacity"><span id="fillSw" class="fsw"></span> Fill</button>
       <div id="fillPanel"><div class="fl">Fill colour</div><div id="fillSws"></div>
@@ -431,7 +435,8 @@ function draw(c, W, H, forExport) {
   if ($('tDraw').checked && $('tGarZone').checked) drawGarrisonZones(c);
   if ($('tDraw').checked) { for (const sh of shapes()) drawShape(c, sh); if (cur) drawShape(c, cur); }
   if (!forExport && selIcon && $('tDraw').checked) { const b = selBox(selIcon);
-    if (b) { c.save(); c.strokeStyle = '#d9b44a'; c.lineWidth = 2; c.setLineDash([4, 3]); c.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8); c.restore(); } }
+    if (b) { c.save(); c.strokeStyle = '#d9b44a'; c.lineWidth = 2; c.setLineDash([4, 3]); c.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8); c.restore(); }
+    c.save(); for (const h of handlesOf(selIcon)) { c.fillStyle = '#fff'; c.strokeStyle = '#d9b44a'; c.lineWidth = 2; c.fillRect(h.x - 5, h.y - 5, 10, 10); c.strokeRect(h.x - 5, h.y - 5, 10, 10); } c.restore(); }
 }
 
 // 200 m around each placed garrison (minimum distance between two garrisons); red when two of one team overlap the rule
@@ -598,6 +603,30 @@ function selBox(sh) {
   else { const xs = P.map(q => q[0]), ys = P.map(q => q[1]); [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
   return { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad };
 }
+// ---- edit handles of the selected drawing (white squares): reshape, resize a text, turn an arrow
+const RECT_CORNERS = [[0, 0], [1, 1], [0, 1], [1, 0]];   // x from p[a], y from p[b]
+function handlesOf(sh) {
+  if (!sh || sh.t === 'icon') return [];
+  if (sh.t === 'text') { const b = iconBox(sh); return b ? [{ k: 0, x: b.x + b.w + 4, y: b.y + b.h + 4 }] : []; }
+  const S = q => W2S(q[0], q[1]);
+  if (sh.t === 'rect') return RECT_CORNERS.map(([a, b], k) => { const [x] = S(sh.p[a]), [, y] = S(sh.p[b]); return { k, x, y }; });
+  if (sh.t === 'circle') { const [x, y] = S(sh.p[1]); return [{ k: 0, x, y }]; }
+  const a = S(sh.p[0]), z = S(sh.p[sh.p.length - 1]); return [{ k: 0, x: a[0], y: a[1] }, { k: 1, x: z[0], y: z[1] }];
+}
+function handleAt(sx, sy) { return handlesOf(selIcon).find(h => Math.abs(h.x - sx) <= 7 && Math.abs(h.y - sy) <= 7) || null; }
+function applyHandle(D, sx, sy) {
+  const sh = D.sh, o = D.orig, w = S2W(sx, sy).map(Math.round);
+  if (sh.t === 'text') { const r = Math.max(0.2, (sx - D.box.x) / Math.max(4, D.box.w + 4)); sh.w = Math.max(D.ow * 0.15, D.ow * r); return; }
+  if (sh.t === 'rect') { const [a, b] = RECT_CORNERS[D.k]; sh.p = o.map(q => [q[0], q[1]]); sh.p[a][0] = w[0]; sh.p[b][1] = w[1]; return; }
+  if (sh.t === 'circle') { sh.p = [o[0], w]; return; }
+  if (o.length === 2) { sh.p = o.map(q => [q[0], q[1]]); sh.p[D.k] = w; return; }
+  // pen stroke / freehand arrow: turn and stretch the whole path around its other end
+  const A = D.k ? o[0] : o[o.length - 1], E = D.k ? o[o.length - 1] : o[0];
+  const ex = E[0] - A[0], ey = E[1] - A[1], wx = w[0] - A[0], wy = w[1] - A[1], d = ex * ex + ey * ey || 1;
+  const re = (wx * ex + wy * ey) / d, im = (wy * ex - wx * ey) / d;
+  sh.p = o.map(q => { const x = q[0] - A[0], y = q[1] - A[1]; return [Math.round(A[0] + x * re - y * im), Math.round(A[1] + x * im + y * re)]; });
+}
+let handleDrag = null;
 // with the hand: lines, arrows, rectangles, circles and pen strokes can be grabbed too (8 px around them, or inside a filled shape)
 function drawingAt(sx, sy) {
   if (!$('tDraw').checked) return null; const [wx, wy] = S2W(sx, sy), tol = 8 * cmPerPx(), list = shapes();
@@ -619,6 +648,11 @@ $('iconDel').onclick = e => { e.stopPropagation(); deleteSelIcon(); };
 cv.addEventListener('mousedown', e => {
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
   // grab a placed object with the hand, the asset tool or the drawing tools: it moves instead of drawing on it
+  if (e.button === 0 && pen.tool !== 'erase' && selIcon && shapes().includes(selIcon)) {
+    const h = handleAt(sx, sy);
+    if (h) { handleDrag = { sh: selIcon, k: h.k, orig: selIcon.p.map(q => [q[0], q[1]]), ow: selIcon.w, box: selIcon.t === 'text' ? iconBox(selIcon) : null };
+      if (pen.tool === 'text') commitText(); cv.classList.add('drag'); e.preventDefault(); return; }
+  }
   if (e.button === 0 && pen.tool !== 'erase') {
     const hitIc = iconAt(sx, sy) || (pen.tool === 'move' ? drawingAt(sx, sy) : null);
     if (hitIc) { if (pen.tool === 'text') commitText();
@@ -630,6 +664,7 @@ cv.addEventListener('mousedown', e => {
   if (pen.tool !== 'move' && e.button === 0) { startDraw(e); return; }
   drag = { x: e.clientX, y: e.clientY, ox: view.ox, oy: view.oy, moved: e.button !== 0 }; cv.classList.add('drag'); });
 window.addEventListener('mouseup', e => {
+  if (handleDrag) { handleDrag = null; cv.classList.remove('drag'); saveDrawings(); render(); return; }
   if (cur) { endDraw(); return; }
   if (iconDrag) { iconDrag = null; cv.classList.remove('drag'); saveDrawings(); render(); return; }
   if (drag && !drag.moved) {
@@ -641,6 +676,7 @@ window.addEventListener('mouseup', e => {
   drag = null; cv.classList.remove('drag');
 });
 window.addEventListener('mousemove', e => {
+  if (handleDrag) { const r = cv.getBoundingClientRect(); applyHandle(handleDrag, e.clientX - r.left, e.clientY - r.top); render(); return; }
   if (cur) { moveDraw(e); return; }
   if (iconDrag) { if (Math.abs(e.clientX - iconDrag.x) + Math.abs(e.clientY - iconDrag.y) < 3 && !iconDrag.moved) return;
     iconDrag.moved = true; const r = cv.getBoundingClientRect(), w = S2W(e.clientX - r.left, e.clientY - r.top);
@@ -721,7 +757,7 @@ let iconSel = null;
 function iconScale() { return Math.max(0.55, Math.min(1, view.s * img.naturalWidth / 2600)); }   // small, like the in-game map markers
 function iconBox(sh) {   // screen rectangle of a placed icon (or of a text)
   if (sh.t === 'text') { const [x, y] = W2S(sh.p[0][0], sh.p[0][1]), fs = Math.max(8, sh.w * 4.5 * pxPerCm());
-    ctx.save(); ctx.font = `700 ${fs}px system-ui, sans-serif`; const w = ctx.measureText(sh.text).width; ctx.restore();
+    ctx.save(); ctx.font = fontOf(sh, fs); const w = ctx.measureText(sh.text).width; ctx.restore();
     return { x, y: y - fs * 0.6, w, h: fs * 1.2 }; }
   const ic = ICONS[sh.id]; if (!ic || !ic.img.naturalWidth) return null;
   const k = iconScale(), w = ic.img.naturalWidth * k, h = ic.img.naturalHeight * k, [x, y] = W2S(sh.p[0][0], sh.p[0][1]);
@@ -742,9 +778,16 @@ const DASHES = { solid: { label: 'Solid', p: [] }, dashed: { label: 'Dashed', p:
   dotted: { label: 'Dotted', p: [0, 2.2] }, dashdot: { label: 'Dash-dot', p: [5, 2.2, 0, 2.2] }, double: { label: 'Double', p: [] } };
 // arrow heads; 'free' = arrow drawn by hand (follows the mouse), with an open head
 const HEADS = { open: 'Open', filled: 'Filled', double: 'Both ends', dfilled: 'Both, filled', wide: 'Wide', free: 'Freehand' };
+// text fonts (free Google fonts; the system font when they can't load)
+const FONTS = { system: ['System', '700', 'system-ui, sans-serif'], roboto: ['Roboto', '700', '"Roboto", sans-serif'], oswald: ['Oswald', '600', '"Oswald", sans-serif'],
+  bebas: ['Bebas Neue', '400', '"Bebas Neue", sans-serif'], stencil: ['Stencil', '700', '"Stardos Stencil", serif'], blackops: ['Black Ops', '400', '"Black Ops One", sans-serif'],
+  typewriter: ['Typewriter', '400', '"Special Elite", monospace'], marker: ['Marker', '400', '"Permanent Marker", cursive'], hand: ['Handwriting', '700', '"Caveat", cursive'],
+  mono: ['Mono', '700', '"Roboto Mono", monospace'] };
+const fontOf = (sh, fs) => { const f = FONTS[sh.ff] || FONTS.system; return `${f[1]} ${fs}px ${f[2]}`; };
+if (document.fonts) for (const f of Object.values(FONTS)) document.fonts.load(`${f[1]} 20px ${f[2]}`).then(() => { if (typeof render === 'function' && M) render(); }).catch(() => {});
 const WIDTHS = [{ k: 'S', px: 2 }, { k: 'M', px: 4 }, { k: 'L', px: 8 }];
-const pen = { tool: 'move', color: COLORS[0], w: 1, fill: null, op: 0.35, d: 'solid', h: 'open' };
-try { const q = JSON.parse(localStorage.getItem('hll-maps-style') || 'null'); if (q) { if (DASHES[q.d]) pen.d = q.d; if (HEADS[q.h]) pen.h = q.h; } } catch {}   // fill: colour of rectangles and circles (null = none)
+const pen = { tool: 'move', color: COLORS[0], w: 1, fill: null, op: 0.35, d: 'solid', h: 'open', ff: 'system' };
+try { const q = JSON.parse(localStorage.getItem('hll-maps-style') || 'null'); if (q) { if (DASHES[q.d]) pen.d = q.d; if (HEADS[q.h]) pen.h = q.h; if (FONTS[q.ff]) pen.ff = q.ff; } } catch {}   // fill: colour of rectangles and circles (null = none)
 try { const f = JSON.parse(localStorage.getItem('hll-maps-fill') || 'null'); if (f) { pen.fill = f.fill; pen.op = f.op; } } catch {}
 let DRAW = {};          // map id -> list of shapes
 let cur = null;         // shape being drawn
@@ -770,7 +813,7 @@ function drawShape(c, sh) {
   }
   if (sh.t === 'text') {
     const [x, y] = W2S(sh.p[0][0], sh.p[0][1]), fs = Math.max(8, sh.w * 4.5 * ppc);
-    c.font = `700 ${fs}px system-ui, sans-serif`; c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.font = fontOf(sh, fs); c.textBaseline = 'middle'; c.textAlign = 'left';
     c.lineWidth = Math.max(2, fs / 6); c.strokeStyle = halo; c.strokeText(sh.text, x, y); c.fillText(sh.text, x, y);
     c.restore(); return;
   }
@@ -844,7 +887,7 @@ let textAt = null;
 function commitText() {
   const inp = $('textIn'); if (inp.style.display !== 'block') return;
   const v = inp.value.trim(); inp.style.display = 'none'; inp.value = '';
-  if (v && textAt) addShape({ t: 'text', c: pen.color, w: WIDTHS[pen.w].px * 1.6 * textAt.cpp, p: [textAt.w], text: v });
+  if (v && textAt) addShape({ t: 'text', c: pen.color, w: WIDTHS[pen.w].px * 1.6 * textAt.cpp, p: [textAt.w], text: v, ...(pen.ff !== 'system' ? { ff: pen.ff } : {}) });
   textAt = null;
 }
 function startDraw(e) {
@@ -857,7 +900,7 @@ function startDraw(e) {
   }
   if (pen.tool === 'text') {
     commitText(); const inp = $('textIn');
-    textAt = { w, cpp: cmPerPx() }; inp.style.left = sx + 'px'; inp.style.top = (sy - 14) + 'px'; inp.style.color = pen.color;
+    textAt = { w, cpp: cmPerPx() }; inp.style.left = sx + 'px'; inp.style.top = (sy - 14) + 'px'; inp.style.color = pen.color; inp.style.font = fontOf({ ff: pen.ff }, 16);
     inp.style.display = 'block'; e.preventDefault(); inp.focus(); return true;
   }
   if (pen.tool === 'icon') {
@@ -907,7 +950,8 @@ buildIconPanel();
 // role icons, in a blue (US) or red (NVA) disc, to place infantry positions
 const ROLE_NAME = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier',
   specialist: 'Specialist', heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman',
-  helicopterpilot: 'Helicopter pilot', helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
+  helicopterpilot: 'Helicopter pilot', helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner',
+  assault: 'Assault', automaticrifleman: 'Automatic rifleman', support: 'Support', antitank: 'Anti-tank' };
 (() => {
   const roles = (DATA && DATA.roles) || []; let left = roles.length;
   for (const r of roles) {
@@ -985,8 +1029,9 @@ $('headOpts').innerHTML = Object.entries(HEADS).map(([k, v]) => `<button data-h=
 function markStyle() {
   $('dashOpts').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === pen.d));
   $('headOpts').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.h === pen.h));
+  $('fontOpts').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.f === pen.ff));
   $('styleIc').innerHTML = ic(pen.d).replace(/<\/?svg[^>]*>/g, ''); $('styleIc').setAttribute('viewBox', '0 0 64 16');
-  try { localStorage.setItem('hll-maps-style', JSON.stringify({ d: pen.d, h: pen.h })); } catch {}
+  try { localStorage.setItem('hll-maps-style', JSON.stringify({ d: pen.d, h: pen.h, ff: pen.ff })); } catch {}
 }
 $('dashOpts').querySelectorAll('button').forEach(b => b.onclick = () => { pen.d = b.dataset.d; markStyle();
   if (applySel(sh => { if (sh.t === 'text') return; if (pen.d === 'solid') delete sh.d; else sh.d = pen.d; })) return;
@@ -996,6 +1041,9 @@ $('headOpts').querySelectorAll('button').forEach(b => b.onclick = () => { pen.h 
 $('styleBtn').onclick = e => { e.stopPropagation(); $('stylePanel').classList.toggle('open'); $('fillPanel').classList.remove('open'); $('colPanel').classList.remove('open'); };
 $('stylePanel').addEventListener('mousedown', e => e.stopPropagation());
 window.addEventListener('mousedown', e => { if (!$('stylePanel').contains(e.target) && !$('styleBtn').contains(e.target)) $('stylePanel').classList.remove('open'); });
+$('fontOpts').innerHTML = Object.entries(FONTS).map(([k, f]) => `<button data-f="${k}" style="font:${f[1]} 15px ${f[2].replace(/"/g, "'")}" title="${f[0]}">${f[0]}</button>`).join('');
+$('fontOpts').querySelectorAll('button').forEach(b => b.onclick = () => { pen.ff = b.dataset.f; markStyle();
+  if (applySel(sh => { if (sh.t !== 'text') return; if (pen.ff === 'system') delete sh.ff; else sh.ff = pen.ff; })) return; setTool('text'); });
 markStyle();
 $('fillBtn').onclick = e => { e.stopPropagation(); $('fillPanel').classList.toggle('open'); };
 $('fillPanel').addEventListener('mousedown', e => e.stopPropagation());

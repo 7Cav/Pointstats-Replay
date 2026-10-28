@@ -58,6 +58,34 @@
    "game": "ww2"
   },
   {
+   "id": "us-light-tank",
+   "label": "Light tank (US)",
+   "group": "Vehicles",
+   "file": "Light tank allies.png",
+   "game": "ww2"
+  },
+  {
+   "id": "nva-light-tank",
+   "label": "Light tank (NVA)",
+   "group": "Vehicles",
+   "file": "Light tank enemy.png",
+   "game": "ww2"
+  },
+  {
+   "id": "us-recon-tank",
+   "label": "Recon vehicle (US)",
+   "group": "Vehicles",
+   "file": "recon tank allies.png",
+   "game": "ww2"
+  },
+  {
+   "id": "nva-recon-tank",
+   "label": "Recon vehicle (NVA)",
+   "group": "Vehicles",
+   "file": "recon tank axis.png",
+   "game": "ww2"
+  },
+  {
    "id": "us-halftrack",
    "label": "Half-track (US)",
    "group": "Vehicles",

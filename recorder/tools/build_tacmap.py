@@ -28,7 +28,9 @@ GAMES = {"hllv": {"id": "hllv", "title": "Hell Let Loose: Vietnam", "short": "Vi
 # assets and roles that only exist in Vietnam
 VIETNAM_ONLY = {"tunnel", "us-boat", "nva-boat", "transport-helicopter", "supply-helicopter",
                 "us-ammo-depot", "nva-ammo-depot", "us-mortar", "nva-mortar", "aa-gun"}
-VIETNAM_ROLES = {"helicopterpilot", "helicopterlogisticsofficer", "mortarobserver", "mortarsupport", "mortargunner"}
+VIETNAM_ROLES = {"helicopterpilot", "helicopterlogisticsofficer", "mortarobserver", "mortarsupport", "mortargunner",
+                 "grenadier", "specialist"}
+WW2_ROLES = {"assault", "automaticrifleman", "support"}   # not in Vietnam
 
 
 def main(game: str = "hllv") -> None:
@@ -52,7 +54,7 @@ def main(game: str = "hllv") -> None:
     role_dir = MAPS / "icons" / "roles"
     if (role_dir / "roles.json").exists():
         for role, f in json.loads((role_dir / "roles.json").read_text(encoding="utf-8"))["roles"].items():
-            if (role_dir / f).exists() and not (game != "hllv" and role in VIETNAM_ROLES):
+            if (role_dir / f).exists() and not (game != "hllv" and role in VIETNAM_ROLES) and not (game == "hllv" and role in WW2_ROLES):
                 roles.append({"id": role, "src": data_uri(role_dir / f)})
     data = {"default": GAMES[game]["default"], "game": GAMES[game], "maps": out_maps, "icons": icons, "roles": roles}
     out = OUTS[game]

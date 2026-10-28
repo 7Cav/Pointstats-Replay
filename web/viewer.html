@@ -385,6 +385,7 @@ const ROLE_SHORT = {
   armycommander: 'CMD', squadleader: 'SL', rifleman: 'RFL', medic: 'MED', engineer: 'ENG', grenadier: 'GRN',
   specialist: 'SPC', heavymachinegunner: 'MG', sniper: 'SNP', spotter: 'SPT', tankcommander: 'TC', crewman: 'CRW',
   helicopterpilot: 'PIL', helicopterlogisticsofficer: 'LOG', mortarobserver: 'MOB', mortarsupport: 'MSP', mortargunner: 'MGN',
+  assault: 'AST', automaticrifleman: 'AR', support: 'SUP', antitank: 'AT',
 };
 const HELI_ROLES = new Set(['helicopterpilot', 'helicopterlogisticsofficer']);
 const TANK_ROLES = new Set(['tankcommander', 'crewman']);
@@ -739,7 +740,8 @@ for (const [k, src] of Object.entries(RSRC)) { const im = new Image(); im.onload
 const ricon = (role, cls = 'ri') => RSRC[role] ? `<img class="${cls}" src="${RSRC[role]}" alt="" title="${esc(ROLE_NAME[role] || role)}">` : '';
 const ROLE_NAME = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier',
   specialist: 'Specialist', heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman',
-  helicopterpilot: 'Helicopter pilot', helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
+  helicopterpilot: 'Helicopter pilot', helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner',
+  assault: 'Assault', automaticrifleman: 'Automatic rifleman', support: 'Support', antitank: 'Anti-tank' };
 for (const [k, src] of Object.entries(MAPD.marks || {})) { const im = new Image(); im.onload = () => draw(); im.src = src; MARK[k] = im; }
 let markHits = [];   // markers drawn this frame, for the hover tooltip
 // kills and deaths are counted from the game log, so kills made before positions were recorded still count
