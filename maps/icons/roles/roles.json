@@ -20,6 +20,8 @@
   "mortargunner": "mortar gunner.png",
   "assault": "Assault.png",
   "automaticrifleman": "Automatic Rifleman.png",
-  "support": "Support.png"
+  "support": "Support.png",
+  "officer": "squad leader.png",
+  "antitank": "grenadier.png"
  }
 }

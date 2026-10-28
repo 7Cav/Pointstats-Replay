@@ -411,7 +411,7 @@ const units = P.map(() => []);    // [t, team, squad, role]
 const YS = R.map.ysign || 1;
 for (const f of R.frames) {
   for (const p of f.p) tracks[p[0]].push(p.length === 4 ? [f.t, p[1] * 10, p[2] * 10 * YS, p[3] * 10] : [f.t, NaN, NaN, NaN]);
-  for (const u of (f.u || [])) units[u[0]].push([f.t, u[1], u[2], u[3]]);
+  for (const u of (f.u || [])) units[u[0]].push([f.t, u[1], u[2], u[3] === 'officer' ? 'squadleader' : u[3]]);   // WW2 'officer' = squad leader
 }
 for (const e of R.events) if (e.a === 'DISCONNECTED' && e.k != null) tracks[e.k].push([e.t, NaN, NaN, NaN]);
 tracks.forEach(tr => tr.sort((a, b) => a[0] - b[0]));

@@ -78,7 +78,7 @@
 <main>
   <div class="toolbar">
     <div class="tabs" id="tabs"><button class="tab on" data-v="leaders">Leaderboards</button><button class="tab" data-v="records">Records</button><button class="tab" data-v="players">All players</button><button class="tab" data-v="maps">Maps</button><button class="tab" data-v="player" hidden>Player</button></div>
-    <label style="color:var(--muted);font-size:13px">Server <select id="srv"><option value="">all servers</option></select></label>
+    <label style="color:var(--muted);font-size:13px">Server <select id="srv"><option value="g:hllv">All Hell Let Loose: Vietnam servers</option></select></label>
     <label style="color:var(--muted);font-size:13px" title="Ratios (K/D, win rate…) only count players with at least this many matches">Ratios from <select id="minm"><option>1</option><option selected>3</option><option>5</option><option>10</option></select> matches</label>
     <span class="note" id="note"></span>
   </div>
@@ -91,12 +91,14 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const num = n => Math.round(n || 0).toLocaleString();
 const hrs = s => s >= 3600 ? (s / 3600).toFixed(1) + ' h' : Math.round(s / 60) + ' min';
 const C = { allies: getComputedStyle(document.documentElement).getPropertyValue('--c-us').trim(), axis: getComputedStyle(document.documentElement).getPropertyValue('--c-nva').trim() };
-const ROLE = { armycommander: 'Commander', squadleader: 'Squad leader', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier', specialist: 'Specialist',
+const ROLE = { armycommander: 'Commander', squadleader: 'Squad leader', officer: 'Officer (squad leader)', rifleman: 'Rifleman', medic: 'Medic', engineer: 'Engineer', grenadier: 'Grenadier', specialist: 'Specialist',
   heavymachinegunner: 'Machine gunner', sniper: 'Sniper', spotter: 'Spotter', tankcommander: 'Tank commander', crewman: 'Tank crewman', helicopterpilot: 'Helicopter pilot',
-  helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner' };
+  helicopterlogisticsofficer: 'Helicopter crew chief', mortarobserver: 'Mortar observer', mortarsupport: 'Mortar support', mortargunner: 'Mortar gunner',
+  assault: 'Assault', automaticrifleman: 'Automatic rifleman', support: 'Support', antitank: 'Anti-tank' };
 const PLAT = { pc: 'PC', xbox: 'Xbox', ps: 'PlayStation' };
 // team names: US / NVA on Vietnam servers, Allies / Axis on WW2 servers (or when all servers are mixed)
-const vn = srv => { const g = H && H.server_games || {}; const ks = srv ? [srv] : (H ? H.servers : []); return ks.length > 0 && ks.every(k => (g[k] || 'hllv') === 'hllv'); };
+// the selector holds "g:hllv" / "g:ww2" (all the servers of one game) or one server's name
+const vn = srv => { const g = H && H.server_games || {}; if (!srv || srv.startsWith('g:')) return (H && H.game || (srv || 'g:hllv').slice(2)) === 'hllv'; return (g[srv] || 'hllv') === 'hllv'; };
 const TA = srv => vn(srv || $('srv').value) ? 'US' : 'Allies', TB = srv => vn(srv || $('srv').value) ? 'NVA' : 'Axis';
 const replayUrl = m => `/replay/${encodeURIComponent(m.server)}/${encodeURIComponent(m.match)}`;
 const day = s => s ? new Date(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
@@ -105,11 +107,15 @@ const st = new URLSearchParams(location.hash.slice(1));
 async function load() {
   const srv = $('srv').value;
   $('view').innerHTML = '<div class="empty-page">Loading…</div>';
-  try { const r = await fetch('/api/hof' + (srv ? '?server=' + encodeURIComponent(srv) : '')); if (!r.ok) throw new Error(r.status); H = await r.json(); }
+  const q = !srv || srv.startsWith('g:') ? '?game=' + encodeURIComponent((srv || 'g:hllv').slice(2)) : '?server=' + encodeURIComponent(srv);
+  try { const r = await fetch('/api/hof' + q); if (!r.ok) throw new Error(r.status); H = await r.json(); }
   catch (e) { $('view').innerHTML = `<div class="empty-page">Could not load the Hall of fame (${esc(e.message)}). Is the website running?</div>`; return; }
-  $('srv').innerHTML = '<option value="">all servers</option>' + H.servers.map(s => `<option value="${esc(s)}">${esc(H.server_names[s] || s)}</option>`).join(''); $('srv').value = srv;
+  const opt = s => `<option value="${esc(s)}">${esc(H.server_names[s] || s)}</option>`, ofGame = g => H.servers.filter(s => (H.server_games[s] || 'hllv') === g);
+  $('srv').innerHTML = `<option value="g:hllv">All Hell Let Loose: Vietnam servers</option>` + ofGame('hllv').map(opt).join('') +
+    (ofGame('ww2').length ? `<option value="g:ww2">All Hell Let Loose WW2 servers</option>` + ofGame('ww2').map(opt).join('') : '');
+  $('srv').value = srv || 'g:hllv';
   for (const a of H.players) { a.kd = a.deaths ? a.kills / a.deaths : a.kills; a.kph = a.alive > 600 ? a.kills / (a.alive / 3600) : 0; a.wr = (a.wins + a.losses) ? a.wins / (a.wins + a.losses) : 0;
-    const r = a.roles; a.sl = (r.squadleader || 0) + (r.spotter || 0); a.tank = (r.tankcommander || 0) + (r.crewman || 0); a.heli = (r.helicopterpilot || 0) + (r.helicopterlogisticsofficer || 0); a.medic = r.medic || 0; }
+    const r = a.roles; a.sl = (r.squadleader || 0) + (r.officer || 0) + (r.spotter || 0); a.tank = (r.tankcommander || 0) + (r.crewman || 0); a.heli = (r.helicopterpilot || 0) + (r.helicopterlogisticsofficer || 0); a.medic = r.medic || 0; }
   $('note').textContent = H.matches ? `${H.matches} matches · ${H.players.length} players · ${day(H.first)} → ${day(H.last)}` : '';
   render();
 }
@@ -174,14 +180,14 @@ function playersTable() {
   };
   $('q').oninput = draw; draw();
 }
-function openPlayer(k) { current = k; history.replaceState(null, '', '#p=' + k + ($('srv').value ? '&s=' + encodeURIComponent($('srv').value) : '')); setView('player'); window.scrollTo({ top: 0 }); }
+function openPlayer(k) { current = k; history.replaceState(null, '', '#p=' + k + '&s=' + encodeURIComponent($('srv').value)); setView('player'); window.scrollTo({ top: 0 }); }
 function playerHTML() {
   const a = H.players.find(x => x.key === current);
   if (!a) return '<div class="empty-page">This player has no finished match on this server.</div>';
   const A = H.players, rank = f => { const v = f(a); return v > 0 ? `<span class="rk">#${1 + A.filter(x => f(x) > v).length}/${A.length}</span>` : ''; };
   const roles = Object.entries(a.roles).sort((x, y) => y[1] - x[1]);
   let h = `<div class="pc-head"><span class="pc-name">${esc((a.clan ? a.clan + ' ' : '') + a.name)}</span><span class="pc-sub">${a.matches} match${a.matches > 1 ? 'es' : ''}${a.level ? ' · level ' + a.level : ''}${a.plat ? ' · ' + PLAT[a.plat] : ''}${a.hours != null ? ` · ${Math.round(a.hours)} h on the server` : ''} · last seen ${day(a.last)}</span></div>`;
-  h += `<div class="st-cat">Career <small>#rank among the ${A.length} players${$('srv').value ? ' of this server' : ''}</small></div>` + '<div class="tiles">' + [
+  h += `<div class="st-cat">Career <small>#rank among the ${A.length} players${$('srv').value.startsWith('g:') ? ' of these servers' : ' of this server'}</small></div>` + '<div class="tiles">' + [
     [num(a.kills) + rank(x => x.kills), 'kills'], [num(a.deaths), 'deaths'], [a.kd.toFixed(2), 'K/D'], [a.kph.toFixed(1), 'kills per hour alive'], [a.tks, 'team kills'],
     [a.longest + ' m' + rank(x => x.longest), 'longest kill'], [a.streak + rank(x => x.streak), 'best killstreak'], [a.best, 'most kills in a match'],
     [`${a.wins}–${a.losses}`, 'wins – losses'], [hrs(a.alive) + rank(x => x.alive), 'time alive'], [hrs(a.cmd), 'as commander'], [num(a.lives), 'lives'],
