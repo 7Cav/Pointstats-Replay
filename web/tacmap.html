@@ -192,7 +192,7 @@
   <h2>Drawings</h2>
   <div class="toggles"><label><input type="checkbox" id="tDraw" checked> Show drawings</label>
     <label title="A 200 m circle around each placed garrison: garrisons must be at least 200 m apart. Red when two of the same team are too close."><input type="checkbox" id="tGarZone"> 200 m zone around garrisons</label></div>
-  <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets. Click a placed object or a text to select it: drag to move it, ✕ or Delete to remove it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
+  <div class="hint" style="margin-top:4px">Use the toolbar on the map. 🚩 places assets. Click a placed object or a text to select it: drag to move it, ✕ or Delete to remove it. Double-click a text to change it. Drawings are kept per map in this browser and included in the PNG. Ctrl+Z undoes. Right-click and drag moves the map while drawing.</div>
 
   <div id="savedSec" style="display:none">
     <h2>Your saved maps</h2>
@@ -666,7 +666,9 @@ cv.addEventListener('mousedown', e => {
 window.addEventListener('mouseup', e => {
   if (handleDrag) { handleDrag = null; cv.classList.remove('drag'); saveDrawings(); render(); return; }
   if (cur) { endDraw(); return; }
-  if (iconDrag) { iconDrag = null; cv.classList.remove('drag'); saveDrawings(); render(); return; }
+  if (iconDrag) { const d = iconDrag; iconDrag = null; cv.classList.remove('drag'); saveDrawings(); render();
+    if (!d.moved && d.sh.t === 'text' && pen.tool === 'text') editText(d.sh);   // text tool: a click on a text edits it
+    return; }
   if (drag && !drag.moved) {
     const r = cv.getBoundingClientRect(), h = hit(e.clientX - r.left, e.clientY - r.top);
     if (h && h.j !== undefined) toggleSp(h.si, h.j);
@@ -703,7 +705,10 @@ window.addEventListener('mousemove', e => {
 cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
   const ns = Math.max(0.1, Math.min(6, view.s * Math.exp(-e.deltaY * 0.0015))), k = ns / view.s;
   view.ox = mx - (mx - view.ox) * k; view.oy = my - (my - view.oy) * k; view.s = ns; render(); }, { passive: false });
-cv.addEventListener('dblclick', () => { fit(); render(); });
+cv.addEventListener('dblclick', e => {
+  const r = cv.getBoundingClientRect(), sh = iconAt(e.clientX - r.left, e.clientY - r.top);
+  if (sh && sh.t === 'text') { editText(sh); return; }   // double-click a text: edit it
+  fit(); render(); });
 window.addEventListener('keydown', e => {
   if (!e.ctrlKey && !e.metaKey) return;
   const sc = score();
@@ -887,8 +892,19 @@ let textAt = null;
 function commitText() {
   const inp = $('textIn'); if (inp.style.display !== 'block') return;
   const v = inp.value.trim(); inp.style.display = 'none'; inp.value = '';
+  if (textAt && textAt.edit) {   // editing an existing text: new words, or deleted when emptied
+    const sh = textAt.edit, l = shapes(), k = l.indexOf(sh);
+    if (k >= 0) { if (v) sh.text = v; else { l.splice(k, 1); if (selIcon === sh) selIcon = null; } saveDrawings(); }
+    textAt = null; render(); return;
+  }
   if (v && textAt) addShape({ t: 'text', c: pen.color, w: WIDTHS[pen.w].px * 1.6 * textAt.cpp, p: [textAt.w], text: v, ...(pen.ff !== 'system' ? { ff: pen.ff } : {}) });
   textAt = null;
+}
+// open an existing text for editing (double-click it, or click it with the text tool)
+function editText(sh) {
+  commitText(); const inp = $('textIn'), [x, y] = W2S(sh.p[0][0], sh.p[0][1]), fs = Math.max(12, Math.min(28, sh.w * 4.5 * pxPerCm()));
+  textAt = { edit: sh }; inp.value = sh.text; inp.style.left = x + 'px'; inp.style.top = (y - fs * 0.8) + 'px';
+  inp.style.color = sh.c; inp.style.font = fontOf(sh, fs); inp.style.display = 'block'; inp.focus(); inp.select();
 }
 function startDraw(e) {
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, w = S2W(sx, sy);
