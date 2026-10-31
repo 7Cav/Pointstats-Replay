@@ -104,7 +104,7 @@ async function home() {
     <a class="card" href="#${encodeURIComponent(s.key)}">
       <div class="top"><span class="name">${esc(s.name)}</span><span class="tag">${esc(GAME[s.game] || s.game)}</span>${s.name !== s.key ? `<span class="tag">${esc(s.key)}</span>` : ''}</div>
       <div class="stat"><b>${s.matches}</b> recorded match${s.matches === 1 ? '' : 'es'}</div>
-      <div class="stat" style="margin-top:6px">${s.recording ? `<span class="live">Recording now · ${esc(s.recording.map_name)}</span>`
+      <div class="stat" style="margin-top:6px">${s.recording ? `<span class="live">Recording now · ${esc(s.recording.map_name)}</span>${s.recording.locked ? ' <small style="color:var(--muted)">(replay when it ends)</small>' : ''}`
         : s.last ? `Last: ${esc(s.last.map_name)} · ${ago(s.last.end_utc || s.last.start_utc)}` : 'Nothing recorded yet'}</div>
     </a>`).join('') + '</div>';
 }
@@ -133,7 +133,7 @@ async function serverPage(key) {
         <div class="map">${esc(m.map_name)}${badge}<small>${esc(mode(m.game_mode))} · ${m.players} players</small></div>
         ${score(m, s.game)}
         <span class="dur">${dur(m.duration_s)}</span>
-        <div class="actions"><a class="btn primary" href="${href}">▶ Watch</a><a class="btn dl" href="${href}?download=1" title="Save as one .html file">⤓</a></div>
+        <div class="actions"><a class="btn primary" href="${href}">▶ Watch</a>${m.status === 'recording' ? '' : `<a class="btn dl" href="${href}?download=1" title="Save as one .html file">⤓</a>`}</div>
       </div>`;
     }).join('');
     $('list').querySelectorAll('.match').forEach(el => el.onclick = e => { if (!e.target.closest('a')) location.href = el.dataset.href; });

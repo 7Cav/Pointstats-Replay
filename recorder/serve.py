@@ -64,23 +64,33 @@ PUBLIC = {("favicon.ico",), ("login",), ("auth.js",)}
 USERMAPS = ROOT / "data" / "usermaps"
 MAX_SAVED_MAPS = 200
 _lock = threading.Lock()
+NOT_YET = ("<!doctype html><meta charset='utf-8'><title>Not finished yet</title>"
+           "<body style='background:#0f1210;color:#e6e8e3;font:15px system-ui;display:grid;place-items:center;height:90vh;margin:0'>"
+           "<div style='text-align:center'><h2>This match is still being recorded</h2><p style='color:#9aa39b'>Its replay will be available as soon as the match ends.</p>"
+           "<p><a href='/' style='color:#d9b44a'>← 7Cav Match Replays</a></p></div>").encode()
 FAVICON = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#d9b44a"/></svg>'
 
 
-def server_list() -> list:
-    """Servers named in .env (SERVERS=...) plus any folder already in data/matches."""
+def server_list(admin: bool = True) -> list:
+    """Servers named in .env (SERVERS=...) plus any folder already in data/matches.
+    Members (non-admins) only see finished matches: the match being recorded is shown as
+    "recording now" (map name only), its replay opens once it has ended."""
     keys = [k.strip() for k in ENV.get("SERVERS", "").split(",") if k.strip()]
     if DATA.exists():
         keys += sorted(d.name for d in DATA.iterdir() if d.is_dir() and d.name not in keys)
     out = []
     for key in keys:
         matches = list_matches(key)
+        live = next((m for m in matches if m["status"] == "recording"), None)
+        if not admin:
+            matches = [m for m in matches if m["status"] != "recording"]
+            live = {"map_name": live["map_name"], "locked": True} if live else None
         out.append({
             "key": key,
             "name": ENV.get(f"SERVER_NAME_{key}", key),
             "game": ENV.get(f"GAME_{key}", "hllv"),
             "matches": len(matches),
-            "recording": next((m for m in matches if m["status"] == "recording"), None),
+            "recording": live,
             "last": matches[0] if matches else None,
         })
     return out
@@ -446,15 +456,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"users": AUTH.list_users(), "roles": ROLES})
             if not parts:
                 return self.send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+            admin = me["role"] == "admin"
             if parts == ["api", "servers"]:
-                return self.json(server_list())
+                return self.json(server_list(admin))
             if len(parts) == 3 and parts[:2] == ["api", "matches"]:
-                return self.json(list_matches(parts[2]))
+                ms = list_matches(parts[2])
+                return self.json(ms if admin else [m for m in ms if m["status"] != "recording"])
             if len(parts) == 3 and parts[0] == "replay":
                 folder = match_dir(parts[1], parts[2])
                 if not folder:
                     return self.not_found()
                 extra = {}
+                recording = json.loads((folder / "meta.json").read_text(encoding="utf-8")).get("status") == "recording"
+                # a match still being recorded: admins only (live view), never as a download
+                if recording and (not admin or "download" in parse_qs(url.query)):
+                    return self.send(403, NOT_YET, "text/html; charset=utf-8")
                 if "download" in parse_qs(url.query):
                     name = f"{parts[1]}_{parts[2]}.html"
                     extra["Content-Disposition"] = f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}"
@@ -463,13 +479,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, HOF_PAGE.read_bytes(), "text/html; charset=utf-8")
             if parts == ["api", "hof"]:
                 srv = (parse_qs(url.query).get("server") or [None])[0]
-                if srv and srv not in [d.name for d in DATA.iterdir() if d.is_dir()]:
+                game = (parse_qs(url.query).get("game") or [None])[0]
+                dirs = [d.name for d in DATA.iterdir() if d.is_dir()] if DATA.exists() else []
+                if srv and srv not in dirs:
                     return self.not_found()
+                # Vietnam and WW2 are never added up together: "all servers" means all the servers of one game
+                kind = lambda k: "ww2" if ENV.get(f"GAME_{k}", "hllv").lower() in ("hll", "ww2", "hllww2") else "hllv"
+                if not srv and game not in ("hllv", "ww2"):
+                    game = "hllv"
+                only = None if srv else [k for k in dirs if kind(k) == game]
                 names = {k[len("SERVER_NAME_"):]: v for k, v in ENV.items() if k.startswith("SERVER_NAME_")}
                 with _lock:
                     reload_builders()
-                    data = hof.hall_of_fame(DATA, names, srv)
-                data["server_games"] = {k[len("GAME_"):]: v for k, v in ENV.items() if k.startswith("GAME_")}
+                    data = hof.hall_of_fame(DATA, names, srv, only)
+                data["server_games"] = {k: kind(k) for k in dirs}
+                data["game"] = kind(srv) if srv else game
                 return self.json(data)
             if parts == ["api", "mymaps"]:
                 with _maps_lock:
