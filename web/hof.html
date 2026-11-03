@@ -42,6 +42,11 @@
   .board li { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; font-size: 12.5px; padding: 1px 3px; border-radius: 4px; cursor: pointer; }
   .board li:hover { background: var(--panel-2); }
   .board li .rk { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .board li { grid-template-columns: minmax(16px, auto) 1fr auto; }
+  .board .more { display: flex; gap: 4px; margin-top: 6px; }
+  .board .more button { flex: 1; font-size: 11px; padding: 3px 6px; color: var(--muted); }
+  .board .more button:hover { color: var(--text); }
+  .board.big ol { max-height: 560px; overflow-y: auto; padding-right: 2px; }
   .board li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .board li .nm small { color: var(--faint); }
   .board li .val { font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -115,16 +120,24 @@ async function load() {
     (ofGame('ww2').length ? `<option value="g:ww2">All Hell Let Loose WW2 servers</option>` + ofGame('ww2').map(opt).join('') : '');
   $('srv').value = srv || 'g:hllv';
   for (const a of H.players) { a.kd = a.deaths ? a.kills / a.deaths : a.kills; a.kph = a.alive > 600 ? a.kills / (a.alive / 3600) : 0; a.wr = (a.wins + a.losses) ? a.wins / (a.wins + a.losses) : 0;
-    const r = a.roles; a.sl = (r.squadleader || 0) + (r.officer || 0) + (r.spotter || 0); a.tank = (r.tankcommander || 0) + (r.crewman || 0); a.heli = (r.helicopterpilot || 0) + (r.helicopterlogisticsofficer || 0); a.medic = r.medic || 0; }
+    const r = a.roles; a.sl = (r.squadleader || 0) + (r.officer || 0) + (r.spotter || 0); a.tank = (r.tankcommander || 0) + (r.crewman || 0); a.heli = (r.helicopterpilot || 0) + (r.helicopterlogisticsofficer || 0); a.medic = r.medic || 0;
+    a.cat = a.cat || {}; a.destroyed = a.destroyed || {}; a.spawnsD = Object.values(a.destroyed).reduce((n, v) => n + v, 0);
+    a.kpm = a.matches ? a.kills / a.matches : 0; a.dpm = a.matches ? a.deaths / a.matches : 0;
+    a.eng = r.engineer || 0; a.sup = (r.support || 0) + (r.specialist || 0); a.snipe = (r.sniper || 0); a.mg = r.heavymachinegunner || 0; a.at = (r.antitank || 0) + (r.grenadier || 0); }
   $('note').textContent = H.matches ? `${H.matches} matches · ${H.players.length} players · ${day(H.first)} → ${day(H.last)}` : '';
   render();
 }
 function setView(v) { view = v; document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('tabs').querySelector('[data-v=player]').hidden = v !== 'player'; render(); }
 const minM = () => +$('minm').value;
+// each list shows the top 10; "Top 100" / "Top 1000" open it further (remembered per list until the page reloads)
+const EXP = {};
+const moreBtns = (id, total) => { const n = EXP[id] || 10; if (total <= 10) return '';
+  return `<div class="more">${[10, 100, 1000].filter(k => k !== n && (k === 10 || total > (k === 100 ? 10 : 100))).map(k => `<button data-exp="${esc(id)}" data-n="${k}">${k === 10 ? 'Top 10' : 'Top ' + k}</button>`).join('')}</div>`; };
 function board(title, list, val, f, opts = {}) {
-  const rows = list.filter(a => (opts.filter ? opts.filter(a) : true) && val(a) > 0).sort((a, b) => val(b) - val(a)).slice(0, opts.n || 10);
-  return `<div class="board"><h4>${title}${opts.hint ? `<span>${opts.hint}</span>` : ''}</h4>` + (rows.length ? '<ol>' + rows.map((a, k) =>
-    `<li data-k="${a.key}"><span class="rk">${k + 1}</span><span class="nm">${esc(a.name)} <small>${a.matches} match${a.matches > 1 ? 'es' : ''}</small></span><span class="val">${f(val(a), a)}</span></li>`).join('') + '</ol>' : '<div class="empty">Not enough data yet</div>') + '</div>';
+  const id = 'b:' + title, all = list.filter(a => (opts.filter ? opts.filter(a) : true) && val(a) > 0).sort((a, b) => val(b) - val(a)), n = EXP[id] || 10;
+  const rows = all.slice(0, Math.min(n, 1000));
+  return `<div class="board${n > 10 ? ' big' : ''}"><h4>${title}${opts.hint ? `<span>${opts.hint}</span>` : ''}</h4>` + (rows.length ? '<ol>' + rows.map((a, k) =>
+    `<li data-k="${a.key}"><span class="rk">${k + 1}</span><span class="nm">${esc(a.name)} <small>${a.matches} match${a.matches > 1 ? 'es' : ''}</small></span><span class="val">${f(val(a), a)}</span></li>`).join('') + '</ol>' : '<div class="empty">Not enough data yet</div>') + moreBtns(id, all.length) + '</div>';
 }
 function tiles(list) { return '<div class="tiles">' + list.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('') + '</div>'; }
 function render() {
@@ -139,22 +152,46 @@ function render() {
       board('Most kills', A, a => a.kills, num) + board('Best K/D', A, a => a.kd, v => v.toFixed(2), { filter: a => many(a) && a.kills >= 20, hint: `${m}+ matches, 20+ kills` }) +
       board('Kills per hour alive', A, a => a.kph, v => v.toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches, 1 h+ alive` }) +
       board('Longest kill', A, a => a.longest, v => v + ' m') + board('Best killstreak', A, a => a.streak, num, { hint: 'kills in one life' }) +
-      board('Most kills in one match', A, a => a.best, num) + board('Most deaths', A, a => a.deaths, num) + board('Most team kills', A, a => a.tks, num) + '</div>';
+      board('Most kills in one match', A, a => a.best, num) + board('Average kills per match', A, a => a.kpm, v => v.toFixed(1), { filter: many, hint: `${m}+ matches` }) +
+      board('Long-range kills', A, a => a.far, num, { hint: 'small arms, 200 m+' }) + board('Close-quarters kills', A, a => a.close, num, { hint: 'under 10 m' }) +
+      board('Biggest rivalry', A, a => a.rival, num, { hint: 'kills on one enemy in a match' }) +
+      board('Most deaths', A, a => a.deaths, num) + board('Most team kills', A, a => a.tks, num) + board('Team-killed the most', A, a => a.dbytk, num) + '</div>';
+    const vn = H.game !== 'ww2';
+    h += `<div class="st-cat">Weapons</div><div class="boards">` +
+      board('Most knife kills', A, a => a.cat.melee || 0, num) + board('Small-arms kills', A, a => a.cat.small || 0, num, { hint: 'rifles, SMGs, MGs, pistols' }) +
+      board('Anti-tank / launcher kills', A, a => a.cat.at || 0, num) + board('Grenade kills', A, a => a.cat.grenade || 0, num) +
+      board('Mine &amp; explosive kills', A, a => a.cat.mine || 0, num, { hint: 'mines, satchels, claymores' }) + board('Tank gun kills', A, a => a.cat.tank || 0, num, { hint: 'cannon and coax' }) +
+      board('Vehicle MG kills', A, a => a.cat.vmg || 0, num) + board('Mortar &amp; artillery kills', A, a => a.cat.mortar || 0, num) +
+      board('Commander ability kills', A, a => a.cat.ability || 0, num, { hint: 'strikes, bombing runs' }) + (vn ? board('Helicopter kills', A, a => a.cat.heli || 0, num) : '') + '</div>';
+    h += `<div class="st-cat">Spawn points destroyed <small>estimated like in the replays · confirmed by the scoreboard on matches recorded from October 15</small></div><div class="boards">` +
+      board('Most garrisons destroyed', A, a => a.destroyed.garrison || 0, num) + board('Most outposts destroyed', A, a => a.destroyed.outpost || 0, num) +
+      (vn ? board('Most tunnels destroyed', A, a => a.destroyed.tunnel || 0, num) : '') + board('Other spawn points destroyed', A, a => a.destroyed.other || 0, num, { hint: vn ? 'trucks, boats…' : 'airheads, trucks…' }) +
+      board('All spawn points destroyed', A, a => a.spawnsD, num) + '</div>';
+    h += `<div class="st-cat">Movement &amp; survival</div><div class="boards">` +
+      board('Distance travelled', A, a => a.dist, v => (v / 1000).toFixed(1) + ' km', { hint: 'on foot and in vehicles' }) + board('Longest life', A, a => a.life, hrs, { hint: 'one life, one match' }) +
+      board('Most respawns', A, a => a.lives, num) + board('Fewest deaths per match', A, a => a.dpm ? 1 / a.dpm : 0, v => (1 / v).toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches` }) + '</div>';
     h += `<div class="st-cat">Scoreboard <small>sum of the game's scores, matches recorded from October 15</small></div><div class="boards">` +
       board('Combat', A, a => a.sb.combat, num) + board('Offense', A, a => a.sb.offense, num) + board('Defense', A, a => a.sb.defense, num) + board('Support', A, a => a.sb.support, num) +
       board('Vehicles destroyed', A, a => a.sb.vdestroyed, num) + board('Kills in vehicles', A, a => a.sb.vkills, num) + '</div>';
     h += `<div class="st-cat">Roles &amp; presence</div><div class="boards">` +
       board('Most matches played', A, a => a.matches, num) + board('Most wins', A, a => a.wins, num) + board('Win rate', A, a => a.wr, v => Math.round(100 * v) + '%', { filter: many, hint: `${m}+ matches` }) +
       board('Time played', A, a => a.alive, hrs, { hint: 'time alive' }) + board('Time as commander', A, a => a.cmd, hrs) + board('Time as squad leader', A, a => a.sl, hrs, { hint: 'SL and spotter' }) +
-      board('Time in tanks', A, a => a.tank, hrs) + board('Time as medic', A, a => a.medic, hrs) + board('Time in helicopters', A, a => a.heli, hrs, { hint: 'pilot and crew chief' }) + '</div>';
+      board('Time in tanks', A, a => a.tank, hrs) + board('Time as medic', A, a => a.medic, hrs) + board('Time as engineer', A, a => a.eng, hrs) +
+      board(H.game === 'ww2' ? 'Time as support' : 'Time as support / specialist', A, a => a.sup, hrs) + board('Time as anti-tank', A, a => a.at, hrs, { hint: H.game === 'ww2' ? '' : 'grenadier' }) +
+      board('Time as machine gunner', A, a => a.mg, hrs) + board('Time as sniper', A, a => a.snipe, hrs) +
+      (H.game !== 'ww2' ? board('Time in helicopters', A, a => a.heli, hrs, { hint: 'pilot and crew chief' }) : '') + '</div>';
   }
   if (view === 'records') {
-    const R = H.records, rec = (title, what, f, hint) => `<div class="board"><h4>${title}${hint ? `<span>${hint}</span>` : ''}</h4>` + ((R[what] || []).length ? '<ol>' + R[what].map((r, k) =>
-      `<li data-k="${r.key}" data-href="${replayUrl(r)}" title="Click: player · the date opens the replay"><span class="rk">${k + 1}</span><span class="nm"><span class="dot" style="background:${C[r.team] || '#888'}"></span>${esc(r.name)} <small><a href="${replayUrl(r)}" onclick="event.stopPropagation()">${esc(r.map)} · ${day(r.start)}</a></small></span><span class="val">${f(r.v)}</span></li>`).join('') + '</ol>' : '<div class="empty">Not enough data yet</div>') + '</div>';
+    const R = H.records, rec = (title, what, f, hint) => { const id = 'r:' + what, n = EXP[id] || 10, L = (R[what] || []).slice(0, n);
+      return `<div class="board${n > 10 ? ' big' : ''}"><h4>${title}${hint ? `<span>${hint}</span>` : ''}</h4>` + (L.length ? '<ol>' + L.map((r, k) =>
+      `<li data-k="${r.key}" data-href="${replayUrl(r)}" title="Click: player · the date opens the replay"><span class="rk">${k + 1}</span><span class="nm"><span class="dot" style="background:${C[r.team] || '#888'}"></span>${esc(r.name)} <small><a href="${replayUrl(r)}" onclick="event.stopPropagation()">${esc(r.map)} · ${day(r.start)}</a></small></span><span class="val">${f(r.v)}</span></li>`).join('') + '</ol>' : '<div class="empty">Not enough data yet</div>') + moreBtns(id, (R[what] || []).length) + '</div>'; };
     h += `<div class="st-cat">Single-match records <small>the best performances in one match · click the map to open the replay</small></div><div class="boards">` +
       rec('Most kills in a match', 'kills', num) + rec('Longest kill', 'longest', v => v + ' m') + rec('Best killstreak', 'streak', num, 'kills in one life') +
       rec('Best K/D in a match', 'kd', v => v.toFixed(2), '10+ kills') + rec('Highest combat score', 'combat', num) + rec('Highest offense score', 'offense', num) +
-      rec('Highest defense score', 'defense', num) + rec('Highest support score', 'support', num) + '</div>';
+      rec('Highest defense score', 'defense', num) + rec('Highest support score', 'support', num) +
+      rec('Most knife kills in a match', 'melee', num) + rec('Most spawn points destroyed in a match', 'spawns', num, 'garrisons, outposts… (est.)') +
+      rec('Longest life', 'life', hrs) + rec('Longest distance in a match', 'dist', v => (v / 1000).toFixed(1) + ' km') +
+      rec('Most deaths in a match', 'deaths', num) + rec('Most team kills in a match', 'tks', num) + '</div>';
   }
   if (view === 'players') h += `<div class="toolbar" style="margin-top:14px"><input id="q" placeholder="Search a player…" style="min-width:240px" value="${esc(st.get('q') || '')}"><span class="note">click a column to sort, a row to open the player</span></div><div class="tbl-wrap"><table class="st" id="tbl"></table></div>`;
   if (view === 'maps') h += `<div class="st-cat">Maps <small>wins count finished matches only</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Map</th><th>Matches</th><th>${TA()} wins</th><th>${TB()} wins</th><th>${TA()} win rate</th><th>Average length</th><th>Kills per match</th></tr></thead><tbody>` +
@@ -162,6 +199,7 @@ function render() {
   if (view === 'player') h += playerHTML();
   $('view').innerHTML = h;
   $('view').querySelectorAll('li[data-k]').forEach(li => li.onclick = () => openPlayer(li.dataset.k));
+  $('view').querySelectorAll('button[data-exp]').forEach(b => b.onclick = () => { const y = window.scrollY; EXP[b.dataset.exp] = +b.dataset.n; render(); window.scrollTo(0, y); });
   if (view === 'players') playersTable();
   if (view === 'player') playerCharts();
 }

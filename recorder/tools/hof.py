@@ -17,11 +17,34 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_replay import read_lines  # noqa: E402
+from mapdata import MAPS, game_dir_key, load_configs, map_payload  # noqa: E402
+import sites  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SUMMARIES = ROOT / "data" / "summaries"
-SUMMARY_VERSION = 3
+SUMMARY_VERSION = 4
 ABILITY = re.compile(r"STRIKE|NAPALM|BOMBING RUN|STRAFING|PRECISION|SUPPLY DROP", re.I)
+# weapon -> category (first match wins), Vietnam and WW2 names
+WCAT = [
+    ("ability", re.compile(r"STRIKE|NAPALM|BOMBING RUN|STRAFING|PRECISION|SUPPLY DROP", re.I)),
+    ("tank", re.compile(r"\[(M48|T54|PT|M41|M551|Patton|Sheridan|M113)|CANNON|^T54$|^M48Patton$|KWK|\bQF\b|ZIS-5|76MM|75MM|88MM|50MM|37MM|20MM", re.I)),
+    ("heli", re.compile(r"HELICOPTER|M60D|\[US Transport|\[UH|HUEY", re.I)),
+    ("vmg", re.compile(r"\[|DSHK|DHSK|M2 BROWNING|M2A1|GAZ|M35|ZPU|ANTI-AIRCRAFT|COAXIAL|HULL", re.I)),
+    ("mortar", re.compile(r"MORTAR|ARTILLERY|HOWITZER|M101|D-?30|POUNDER|150MM|122MM|155MM|105MM", re.I)),
+    ("grenade", re.compile(r"^M61$|GRENADE|STIELHANDGRANATE|MILLS|RG-42|M67|TYPE 67|\bF1\b|MOLOTOV|M26", re.I)),
+    ("mine", re.compile(r"MINE|CLAYMORE|TELLER|SATCHEL|DEMOLITION|CHARGE", re.I)),
+    ("at", re.compile(r"RPG|M72|B40|BAZOOKA|PANZERSCHRECK|PANZERFAUST|PIAT|PTRS|BOYS|LAUNCHER|M79|M203|RECOILLESS|FIRESPOT|FLAME|LPO-50", re.I)),
+    ("melee", re.compile(r"KNIFE|MACHETE|SHOVEL|PUNCH|SPATEN|SPADE|FAIRBAIRN|BAYONET CHARGE", re.I)),
+]
+
+
+def wcat(w: str) -> str:
+    for c, rx in WCAT:
+        if rx.search(w or ""):
+            return c
+    return "small"
+
+
 STAT_COLS = ("kills", "deaths", "tks", "vkills", "vdestroyed", "combat", "offense", "defense", "support")
 
 
@@ -47,11 +70,12 @@ def summarize(folder: Path, maps_cfg: dict | None = None) -> dict:
             p = players[i] if i < len(players) else {"id": f"?{i}", "name": f"(player {i})"}
             P[i] = {"id": p["id"], "name": p.get("name", ""), "clan": p.get("clan", ""), "team": {}, "roles": {},
                     "kills": 0, "deaths": 0, "tks": 0, "weapons": {}, "longest": 0, "cmd": 0, "alive": 0,
-                    "lives": 0, "streak": 0, "level": p.get("level"), "plat": p.get("plat"), "hours": p.get("hours")}
+                    "lives": 0, "streak": 0, "level": p.get("level"), "plat": p.get("plat"), "hours": p.get("hours"),
+                    "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "victims": {}, "dbytk": 0, "destroyed": {}}
         return P[i]
 
     # positions and roles over time: time alive per role and team
-    pos, unit, last_t, cur_streak = {}, {}, None, {}
+    pos, unit, last_t, cur_streak, born, seen = {}, {}, None, {}, {}, {}
     kills = sorted((e for e in events if e.get("a") in ("KILL", "TEAM KILL")), key=lambda e: e["t"])
     ki = 0
 
@@ -68,11 +92,17 @@ def summarize(folder: Path, maps_cfg: dict | None = None) -> dict:
                 continue
             pk = pl(k)
             if e["a"] == "TEAM KILL":
-                pk["tks"] += 1
+                pk["tks"] += 1; pv["dbytk"] += 1
                 continue
             pk["kills"] += 1
             w = e.get("w") or "?"
             pk["weapons"][w] = pk["weapons"].get(w, 0) + 1
+            c = wcat(w); pk["cat"][c] = pk["cat"].get(c, 0) + 1
+            pk["victims"][v] = pk["victims"].get(v, 0) + 1
+            if not ABILITY.search(w) and k in pos and v in pos:
+                d0 = math.dist(pos[k], pos[v]) / 100
+                if c == "small" and d0 >= 200 and d0 < 1500: pk["far"] += 1
+                if c in ("small", "melee") and d0 < 10: pk["close"] += 1
             cur_streak[k] = cur_streak.get(k, 0) + 1
             pk["streak"] = max(pk["streak"], cur_streak[k])
             if not ABILITY.search(w) and k in pos and v in pos:
@@ -99,13 +129,35 @@ def summarize(folder: Path, maps_cfg: dict | None = None) -> dict:
             unit[u[0]] = (u[1], u[2], u[3])
         for q in f["p"]:
             if len(q) == 4:
+                np_ = (q[1] * 10, q[2] * 10 * ysign)
                 if q[0] not in pos:
-                    pl(q[0])["lives"] += 1
-                pos[q[0]] = (q[1] * 10, q[2] * 10 * ysign)
+                    pl(q[0])["lives"] += 1; born[q[0]] = t
+                elif t - seen.get(q[0], t) <= 15:
+                    d = math.dist(pos[q[0]], np_) / 100   # metres moved (vehicles included), jumps ignored
+                    if d / max(1, t - seen[q[0]]) < 90: pl(q[0])["dist"] += d
+                pos[q[0]] = np_; seen[q[0]] = t
             else:
+                if q[0] in pos and q[0] in born:
+                    pl(q[0])["life"] = max(P[q[0]]["life"], t - born[q[0]])
                 pos.pop(q[0], None)
         last_t = t
     do_kills(float("inf"))
+    for i in pos:
+        if i in born: pl(i)["life"] = max(P[i]["life"], (last_t or 0) - born[i])
+    # spawn points destroyed (estimated, the same rules as the replay page)
+    try:
+        game = meta.get("game") or "hllv"
+        cfg, sp = load_configs(game)
+        tac = map_payload(meta.get("map_id") or "", cfg, sp)
+        if tac and not tac.get("unavailable"):
+            ys = int(cfg[tac["id"]].get("player_y_sign", cfg.get("player_y_sign", 1)))
+            water = sites.load_water(tac["id"], cfg[tac["id"]], MAPS) if game_dir_key(game) == "hllv" else None
+            for di, kind, confirmed in sites.destroyed_sites(frames, events, stats, len(players), index, meta, tac, ys, water, game_dir_key(game) == "ww2"):
+                if stats and not confirmed:
+                    continue   # with a scoreboard, only count destructions the score confirms
+                d = pl(di)["destroyed"]; d[kind] = d.get(kind, 0) + 1
+    except Exception as e:  # noqa: BLE001 - the rest of the summary still counts
+        print(f"Hall of fame: no spawn points for {folder.name}: {e}", file=sys.stderr)
 
     # the game's own scoreboard: last row of each player
     sb = {}
@@ -122,6 +174,8 @@ def summarize(folder: Path, maps_cfg: dict | None = None) -> dict:
         p["alive"] = round(p["alive"])
         p["roles"] = {k: round(v) for k, v in p["roles"].items() if v >= 30}
         p["cmd"] = round(p["cmd"])
+        p["life"] = round(p["life"]); p["dist"] = round(p["dist"])
+        p["rival"] = max(p.pop("victims").values(), default=0)
     score = meta.get("score") or {}
     winner = None
     if score and score.get("allies") is not None and meta.get("status") == "complete":
@@ -185,7 +239,8 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
             a = players.setdefault(k, {"key": k, "name": p["name"], "clan": p["clan"], "matches": 0, "wins": 0, "losses": 0,
                                        "kills": 0, "deaths": 0, "tks": 0, "alive": 0, "cmd": 0, "lives": 0, "weapons": {}, "roles": {},
                                        "sb": {c: 0 for c in STAT_COLS}, "sb_matches": 0, "longest": 0, "streak": 0, "best": 0,
-                                       "level": None, "plat": None, "hours": None, "last": None, "history": []})
+                                       "level": None, "plat": None, "hours": None, "last": None, "history": [],
+                                       "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "dbytk": 0, "destroyed": {}})
             a["name"], a["clan"] = p["name"], p["clan"] or a["clan"]   # latest name
             a["matches"] += 1
             if s["winner"] and p["team"]:
@@ -200,6 +255,13 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
                 a["sb_matches"] += 1
                 for c in STAT_COLS:
                     a["sb"][c] += p["sb"].get(c, 0)
+            for f in ("far", "close", "dist", "dbytk"):
+                a[f] += p.get(f, 0)
+            for f in ("cat", "destroyed"):
+                for kk, n in (p.get(f) or {}).items():
+                    a[f][kk] = a[f].get(kk, 0) + n
+            a["life"] = max(a["life"], p.get("life", 0))
+            a["rival"] = max(a["rival"], p.get("rival", 0))
             a["longest"] = max(a["longest"], p["longest"])
             a["streak"] = max(a["streak"], p["streak"])
             a["best"] = max(a["best"], p["kills"])
@@ -216,14 +278,20 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
             if p["longest"]:
                 records.append({**base, "what": "longest", "v": p["longest"]})
             records.append({**base, "what": "streak", "v": p["streak"]})
+            records.append({**base, "what": "deaths", "v": p["deaths"]})
+            records.append({**base, "what": "tks", "v": p["tks"]})
+            records.append({**base, "what": "life", "v": p.get("life", 0)})
+            records.append({**base, "what": "melee", "v": (p.get("cat") or {}).get("melee", 0)})
+            records.append({**base, "what": "spawns", "v": sum((p.get("destroyed") or {}).values())})
+            records.append({**base, "what": "dist", "v": p.get("dist", 0)})
             if p["deaths"] and p["kills"] >= 10:
                 records.append({**base, "what": "kd", "v": round(p["kills"] / p["deaths"], 2)})
             if p.get("sb"):
                 for c in ("combat", "offense", "defense", "support"):
                     records.append({**base, "what": c, "v": p["sb"][c]})
     top = {}
-    for what in ("kills", "longest", "streak", "kd", "combat", "offense", "defense", "support"):
-        top[what] = sorted((r for r in records if r["what"] == what and r["v"]), key=lambda r: -r["v"])[:10]
+    for what in ("kills", "longest", "streak", "kd", "combat", "offense", "defense", "support", "deaths", "tks", "life", "melee", "spawns", "dist"):
+        top[what] = sorted((r for r in records if r["what"] == what and r["v"]), key=lambda r: -r["v"])[:1000]
     for a in players.values():
         a["history"].sort(key=lambda h: h["start"] or "", reverse=True)
         a["weapons"] = dict(sorted(a["weapons"].items(), key=lambda kv: -kv[1])[:12])
