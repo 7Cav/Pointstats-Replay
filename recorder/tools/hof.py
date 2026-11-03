@@ -157,10 +157,13 @@ def summary_for(folder: Path) -> dict | None:
     return s
 
 
-def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str | None = None) -> dict:
-    """Add up every finished match (of one server, or all). Returns what the Hall of fame page shows."""
+def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str | None = None, only: list | None = None) -> dict:
+    """Add up every finished match (of one server, or of the servers in `only`, e.g. all the servers of one game).
+    Returns what the Hall of fame page shows."""
     summaries = []
     for meta_path in sorted(data_dir.glob(f"{server or '*'}/*/meta.json")):
+        if only is not None and meta_path.parent.parent.name not in only:
+            continue
         try:
             s = summary_for(meta_path.parent)
         except Exception as e:  # noqa: BLE001 - one broken match must not hide the others
