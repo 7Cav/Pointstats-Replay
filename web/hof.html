@@ -176,46 +176,42 @@ function render() {
   if (want('leaders')) {
     h += tiles([[num(H.matches), 'matches recorded'], [num(A.length), 'players'], [num(sum(a => a.kills)), 'kills'], [hrs(sum(a => a.alive)), 'played (time alive)'],
       [num(sum(a => a.tks)), 'team kills'], [num(A.filter(a => a.matches >= 5).length), 'regulars (5+ matches)']]);
-    { const vn0 = H.game !== 'ww2', c = k => sum(a => a.cat[k] || 0), d = k => sum(a => a.destroyed[k] || 0);
-      h += `<div class="st-cat">Totals <small>all players, all matches of this selection</small></div>` + tiles([
-        [num(c('melee')), 'knife kills'], [num(c('grenade')), 'grenade kills'], [num(c('at')), 'anti-tank / launcher kills'], [num(c('mine')), 'mine &amp; explosive kills'],
-        [num(c('tank')), 'tank gun kills'], [num(c('vmg')), 'vehicle MG kills'], [num(c('mortar')), 'mortar &amp; artillery kills'], [num(c('ability')), 'commander ability kills'],
-        ...(vn0 ? [[num(c('heli')), 'helicopter kills']] : []), [num(sum(a => a.far)), 'long-range kills (200 m+)'], [num(sum(a => a.close)), 'close-quarters kills (&lt;10 m)'],
-        [num(d('garrison')), 'garrisons destroyed'], [num(d('outpost')), 'outposts destroyed'], ...(vn0 ? [[num(d('tunnel')), 'tunnels destroyed']] : []),
-        [num(d('other')), 'other spawn points destroyed'], [num(sum(a => a.sb.vdestroyed)), 'vehicles destroyed'], [num(sum(a => a.deaths)), 'deaths'],
-        [num(sum(a => a.lives)), 'respawns'], [(sum(a => a.dist) / 1000).toLocaleString(undefined, { maximumFractionDigits: 0 }) + ' km', 'travelled']]); }
+    const vn = H.game !== 'ww2', mx = k => a => (a.max || {})[k] || 0;
+    // a pair of lists: career total, and best single match
+    const pair = (name, tot, k, f = num, hint) => board('Total ' + name, A, tot, f, { hint }) + board('Most ' + name + ' in one match', A, mx(k), f, { hint });
     h += `<div class="st-cat">Combat</div><div class="boards">` +
-      board('Most kills', A, a => a.kills, num, { total: true }) + board('Best K/D', A, a => a.kd, v => v.toFixed(2), { filter: a => many(a) && a.kills >= 20, hint: `${m}+ matches, 20+ kills` }) +
+      board('Total kills', A, a => a.kills, num) + board('Most kills in one match', A, a => a.best, num) +
+      board('Best K/D', A, a => a.kd, v => v.toFixed(2), { filter: a => many(a) && a.kills >= 20, hint: `${m}+ matches, 20+ kills` }) +
       board('Kills per hour alive', A, a => a.kph, v => v.toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches, 1 h+ alive` }) +
+      board('Average kills per match', A, a => a.kpm, v => v.toFixed(1), { filter: many, hint: `${m}+ matches` }) +
       board('Longest kill', A, a => a.longest, v => v + ' m') + board('Best killstreak', A, a => a.streak, num, { hint: 'kills in one life' }) +
-      board('Most kills in one match', A, a => a.best, num) + board('Average kills per match', A, a => a.kpm, v => v.toFixed(1), { filter: many, hint: `${m}+ matches` }) +
-      board('Long-range kills', A, a => a.far, num, { hint: 'small arms, 200 m+' , total: true }) + board('Close-quarters kills', A, a => a.close, num, { hint: 'under 10 m' , total: true }) +
       board('Biggest rivalry', A, a => a.rival, num, { hint: 'kills on one enemy in a match' }) +
-      board('Most deaths', A, a => a.deaths, num, { total: true }) + board('Most team kills', A, a => a.tks, num, { total: true }) + board('Team-killed the most', A, a => a.dbytk, num, { total: true }) + '</div>';
-    const vn = H.game !== 'ww2';
+      pair('long-range kills', a => a.far, 'far', num, 'small arms, 200 m+') + pair('close-quarters kills', a => a.close, 'close', num, 'under 10 m') +
+      pair('deaths', a => a.deaths, 'deaths') + pair('team kills', a => a.tks, 'tks') + pair('times team-killed', a => a.dbytk, 'dbytk') + '</div>';
     h += `<div class="st-cat">Weapons</div><div class="boards">` +
-      board('Most knife kills', A, a => a.cat.melee || 0, num, { total: true }) + board('Small-arms kills', A, a => a.cat.small || 0, num, { hint: 'rifles, SMGs, MGs, pistols' , total: true }) +
-      board('Anti-tank / launcher kills', A, a => a.cat.at || 0, num, { total: true }) + board('Grenade kills', A, a => a.cat.grenade || 0, num, { total: true }) +
-      board('Mine &amp; explosive kills', A, a => a.cat.mine || 0, num, { hint: 'mines, satchels, claymores' , total: true }) + board('Tank gun kills', A, a => a.cat.tank || 0, num, { hint: 'cannon and coax' , total: true }) +
-      board('Vehicle MG kills', A, a => a.cat.vmg || 0, num, { total: true }) + board('Mortar &amp; artillery kills', A, a => a.cat.mortar || 0, num, { total: true }) +
-      board('Commander ability kills', A, a => a.cat.ability || 0, num, { hint: 'strikes, bombing runs' , total: true }) + (vn ? board('Helicopter kills', A, a => a.cat.heli || 0, num, { total: true }) : '') + '</div>';
+      pair('knife kills', a => a.cat.melee || 0, 'c_melee') + pair('small-arms kills', a => a.cat.small || 0, 'c_small', num, 'rifles, SMGs, MGs, pistols') +
+      pair('anti-tank / launcher kills', a => a.cat.at || 0, 'c_at') + pair('grenade kills', a => a.cat.grenade || 0, 'c_grenade') +
+      pair('mine &amp; explosive kills', a => a.cat.mine || 0, 'c_mine', num, 'mines, satchels, claymores') + pair('tank gun kills', a => a.cat.tank || 0, 'c_tank', num, 'cannon and coax') +
+      pair('vehicle MG kills', a => a.cat.vmg || 0, 'c_vmg') + pair('mortar &amp; artillery kills', a => a.cat.mortar || 0, 'c_mortar') +
+      pair('commander ability kills', a => a.cat.ability || 0, 'c_ability', num, 'strikes, bombing runs') + (vn ? pair('helicopter kills', a => a.cat.heli || 0, 'c_heli') : '') + '</div>';
     h += `<div class="st-cat">Spawn points destroyed <small>estimated like in the replays · confirmed by the scoreboard on matches recorded from October 15</small></div><div class="boards">` +
-      board('Most garrisons destroyed', A, a => a.destroyed.garrison || 0, num, { total: true }) + board('Most outposts destroyed', A, a => a.destroyed.outpost || 0, num, { total: true }) +
-      (vn ? board('Most tunnels destroyed', A, a => a.destroyed.tunnel || 0, num, { total: true }) : '') + board('Other spawn points destroyed', A, a => a.destroyed.other || 0, num, { hint: vn ? 'trucks, boats…' : 'airheads, trucks…' , total: true }) +
-      board('All spawn points destroyed', A, a => a.spawnsD, num, { total: true }) + '</div>';
+      pair('garrisons destroyed', a => a.destroyed.garrison || 0, 'd_garrison') + pair('outposts destroyed', a => a.destroyed.outpost || 0, 'd_outpost') +
+      (vn ? pair('tunnels destroyed', a => a.destroyed.tunnel || 0, 'd_tunnel') : '') + pair('other spawn points destroyed', a => a.destroyed.other || 0, 'd_other', num, vn ? 'trucks, boats…' : 'airheads, trucks…') +
+      pair('spawn points destroyed (all)', a => a.spawnsD, 'spawns') + '</div>';
     h += `<div class="st-cat">Movement &amp; survival</div><div class="boards">` +
-      board('Distance travelled', A, a => a.dist, v => (v / 1000).toFixed(1) + ' km', { hint: 'on foot and in vehicles', total: true }) + board('Longest life', A, a => a.life, hrs, { hint: 'one life, one match' }) +
-      board('Most respawns', A, a => a.lives, num, { total: true }) + board('Fewest deaths per match', A, a => a.dpm ? 1 / a.dpm : 0, v => (1 / v).toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches` }) + '</div>';
-    h += `<div class="st-cat">Scoreboard <small>sum of the game's scores, matches recorded from October 15</small></div><div class="boards">` +
-      board('Combat', A, a => a.sb.combat, num, { total: true }) + board('Offense', A, a => a.sb.offense, num, { total: true }) + board('Defense', A, a => a.sb.defense, num, { total: true }) + board('Support', A, a => a.sb.support, num, { total: true }) +
-      board('Vehicles destroyed', A, a => a.sb.vdestroyed, num, { total: true }) + board('Kills in vehicles', A, a => a.sb.vkills, num, { total: true }) + '</div>';
+      pair('distance travelled', a => a.dist, 'dist', v => (v / 1000).toFixed(1) + ' km', 'on foot and in vehicles') + pair('respawns', a => a.lives, 'lives') +
+      board('Longest life', A, a => a.life, hrs, { hint: 'one life, one match' }) +
+      board('Fewest deaths per match', A, a => a.dpm ? 1 / a.dpm : 0, v => (1 / v).toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches` }) + '</div>';
+    h += `<div class="st-cat">Scoreboard <small>the game's scores, matches recorded from October 15</small></div><div class="boards">` +
+      pair('combat score', a => a.sb.combat, 'sb_combat') + pair('offense score', a => a.sb.offense, 'sb_offense') + pair('defense score', a => a.sb.defense, 'sb_defense') +
+      pair('support score', a => a.sb.support, 'sb_support') + pair('vehicles destroyed', a => a.sb.vdestroyed, 'sb_vdestroyed') + pair('kills in vehicles', a => a.sb.vkills, 'sb_vkills') + '</div>';
     h += `<div class="st-cat">Roles &amp; presence</div><div class="boards">` +
-      board('Most matches played', A, a => a.matches, num) + board('Most wins', A, a => a.wins, num, { total: true }) + board('Win rate', A, a => a.wr, v => Math.round(100 * v) + '%', { filter: many, hint: `${m}+ matches` }) +
-      board('Time played', A, a => a.alive, hrs, { hint: 'time alive' , total: true }) + board('Time as commander', A, a => a.cmd, hrs, { total: true }) + board('Time as squad leader', A, a => a.sl, hrs, { hint: 'SL and spotter' , total: true }) +
-      board('Time in tanks', A, a => a.tank, hrs, { total: true }) + board('Time as medic', A, a => a.medic, hrs, { total: true }) + board('Time as engineer', A, a => a.eng, hrs, { total: true }) +
-      board(H.game === 'ww2' ? 'Time as support' : 'Time as support / specialist', A, a => a.sup, hrs, { total: true }) + board('Time as anti-tank', A, a => a.at, hrs, { hint: H.game === 'ww2' ? '' : 'grenadier' , total: true }) +
-      board('Time as machine gunner', A, a => a.mg, hrs, { total: true }) + board('Time as sniper', A, a => a.snipe, hrs, { total: true }) +
-      (H.game !== 'ww2' ? board('Time in helicopters', A, a => a.heli, hrs, { hint: 'pilot and crew chief' , total: true }) : '') + '</div>';
+      board('Most matches played', A, a => a.matches, num) + board('Most wins', A, a => a.wins, num) + board('Win rate', A, a => a.wr, v => Math.round(100 * v) + '%', { filter: many, hint: `${m}+ matches` }) +
+      board('Time played', A, a => a.alive, hrs, { hint: 'time alive' }) + board('Time as commander', A, a => a.cmd, hrs) + board('Time as squad leader', A, a => a.sl, hrs, { hint: 'SL and spotter' }) +
+      board('Time in tanks', A, a => a.tank, hrs) + board('Time as medic', A, a => a.medic, hrs) + board('Time as engineer', A, a => a.eng, hrs) +
+      board(H.game === 'ww2' ? 'Time as support' : 'Time as support / specialist', A, a => a.sup, hrs) + board('Time as anti-tank', A, a => a.at, hrs, { hint: H.game === 'ww2' ? '' : 'grenadier' }) +
+      board('Time as machine gunner', A, a => a.mg, hrs) + board('Time as sniper', A, a => a.snipe, hrs) +
+      (H.game !== 'ww2' ? board('Time in helicopters', A, a => a.heli, hrs, { hint: 'pilot and crew chief' }) : '') + '</div>';
   }
   if (want('records')) {
     const recRow = f => (r, k) => `<li data-k="${r.key}" data-href="${replayUrl(r)}" title="Click: player · the date opens the replay"><span class="rk">${k + 1}</span><span class="nm"><span class="dot" style="background:${C[r.team] || '#888'}"></span>${esc(r.name)} <small><a href="${replayUrl(r)}" onclick="event.stopPropagation()">${esc(r.map)} · ${day(r.start)}</a></small></span><span class="val">${f(r.v)}</span></li>`;

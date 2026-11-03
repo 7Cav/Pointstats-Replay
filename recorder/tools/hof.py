@@ -240,7 +240,7 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
                                        "kills": 0, "deaths": 0, "tks": 0, "alive": 0, "cmd": 0, "lives": 0, "weapons": {}, "roles": {},
                                        "sb": {c: 0 for c in STAT_COLS}, "sb_matches": 0, "longest": 0, "streak": 0, "best": 0,
                                        "level": None, "plat": None, "hours": None, "last": None, "history": [],
-                                       "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "dbytk": 0, "destroyed": {}})
+                                       "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "dbytk": 0, "destroyed": {}, "max": {}})
             a["name"], a["clan"] = p["name"], p["clan"] or a["clan"]   # latest name
             a["matches"] += 1
             if s["winner"] and p["team"]:
@@ -260,6 +260,14 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
             for f in ("cat", "destroyed"):
                 for kk, n in (p.get(f) or {}).items():
                     a[f][kk] = a[f].get(kk, 0) + n
+            # best single match of each count ("Most ... in one match")
+            one = {"deaths": p["deaths"], "tks": p["tks"], "far": p.get("far", 0), "close": p.get("close", 0), "dist": p.get("dist", 0),
+                   "dbytk": p.get("dbytk", 0), "lives": p.get("lives", 0), "spawns": sum((p.get("destroyed") or {}).values()),
+                   **{"c_" + kk: n for kk, n in (p.get("cat") or {}).items()}, **{"d_" + kk: n for kk, n in (p.get("destroyed") or {}).items()},
+                   **{"sb_" + kk: n for kk, n in (p.get("sb") or {}).items()}}
+            for kk, n in one.items():
+                if n and n > a["max"].get(kk, 0):
+                    a["max"][kk] = n
             a["life"] = max(a["life"], p.get("life", 0))
             a["rival"] = max(a["rival"], p.get("rival", 0))
             a["longest"] = max(a["longest"], p["longest"])
