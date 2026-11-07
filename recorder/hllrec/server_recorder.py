@@ -1,10 +1,14 @@
 """Follows one game server through CRCON and records every match.
 
-Every POLL_SECONDS:   read the team view (positions). Identical answers
-                      (served from CRCON's cache) are skipped.
-Every 15 seconds:     read the game state (map, score, time left).
+Every POLL_SECONDS (2 s at least, CRCON's own refresh rate): read the team view
+                      (positions), only while a match is being recorded.
+Every 15 seconds:     read the game state (map, score, time left, players).
 Match start and end come from CRCON's "MATCH START" / "MATCH ENDED" log lines.
 Every LOG_POLL_SECONDS: read the newest log lines (kills, connects...).
+
+Empty server: when the game state shows nobody on the server (and nobody in the
+queue), only the game state is read, every 15 s. Positions and logs resume as soon
+as someone joins (at most 15 s later; the logs read then cover that gap).
 
 If CRCON gets slow, polling slows down (2 s -> 5 s -> 10 s). After errors it
 waits and tries again; it never hammers CRCON.
@@ -22,7 +26,8 @@ from .match_writer import MatchWriter, apply_retention, finalize_interrupted
 
 GAMESTATE_EVERY = 15        # seconds
 SLOW_SECONDS = 2.0          # response slower than this = CRCON under load
-BACKOFF_STEPS = [1, 2, 5, 10]  # seconds between position reads (1 s normally: catches every CRCON update)
+BACKOFF_STEPS = [2, 3, 5, 10]  # seconds between position reads (2 s normally: CRCON refreshes positions every 2 s)
+MIN_POLL = 2.0              # never read positions faster than CRCON refreshes them
 ERROR_PAUSE = 30            # seconds to wait after 3 errors in a row
 IDLE_CLOSE = 30 * 60        # close a match after 30 min without any position change
 
@@ -129,6 +134,7 @@ class ServerRecorder(threading.Thread):
         self.block_first_map = False  # started between matches: wait for MATCH START
         self.last_stats = 0.0
         self.server_state = None    # [queue, vip queue, allies, axis] from the last game state
+        self.empty = False          # nobody on the server (from the game state): only the game state is read
 
     # ---- helpers ---------------------------------------------------------
     def _sleep(self, seconds: float) -> bool:
@@ -211,6 +217,12 @@ class ServerRecorder(threading.Thread):
                 self._open_match(cur, now - played, "joined mid-match")
         self.server_state = [int(state.get("queue_count") or 0), int(state.get("vip_queue_count") or 0),
                              int(state.get("num_allied_players") or 0), int(state.get("num_axis_players") or 0)]
+        was_empty, self.empty = self.empty, sum(self.server_state) == 0
+        if self.empty != was_empty:
+            if self.empty:
+                self.log.info("Server empty: only the game state is read, every %d s", GAMESTATE_EVERY)
+            else:
+                self.log.info("Players on the server: positions and logs resume")
         if self.match:
             self.match.set_score(int(state.get("allied_score") or 0), int(state.get("axis_score") or 0), now)
 
@@ -331,13 +343,25 @@ class ServerRecorder(threading.Thread):
         while not self.stop_event.is_set():
             started = time.time()
             try:
+                if started >= self.next_state:
+                    was_empty = self.empty
+                    self.check_gamestate()
+                    self.next_state = started + GAMESTATE_EVERY
+                    if was_empty and not self.empty:
+                        next_logs = 0   # someone joined: catch up on the logs right away
+                if self.empty:
+                    # nobody on the server: no positions, no logs, just the next game state check
+                    if self.match and started - self.last_change > IDLE_CLOSE:
+                        self.log.info("No activity for 30 min: closing the match")
+                        self._close_match()
+                    if not self._sleep(self.next_state - time.time()):
+                        break
+                    continue
                 if started >= next_logs:
                     self.read_logs()
                     next_logs = started + self.log_poll
-                if started >= self.next_state:
-                    self.check_gamestate()
-                    self.next_state = started + GAMESTATE_EVERY
-                self.read_positions()
+                if self.match:          # positions are only kept during a match
+                    self.read_positions()
                 if self.match and started - self.last_change > IDLE_CLOSE:
                     self.log.info("No activity for 30 min: closing the match")
                     self._close_match()
@@ -352,7 +376,7 @@ class ServerRecorder(threading.Thread):
                     continue
             except Exception:  # noqa: BLE001 - keep the service alive, log the bug
                 self.log.exception("Unexpected error")
-            interval = max(self.poll, BACKOFF_STEPS[self.backoff])
+            interval = max(self.poll, MIN_POLL, BACKOFF_STEPS[self.backoff])
             if not self._sleep(interval - (time.time() - started)):
                 break
 
