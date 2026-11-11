@@ -135,7 +135,7 @@ def storage_report() -> dict:
                    "Maps pages": size(data_root / "tacmap.html") + size(data_root / "tacmap_ww2.html")},
         "saved_maps": size(USERMAPS),
         "disk": {"total": disk.total, "free": disk.free},
-        "keep": int(ENV.get("KEEP_MATCHES", 0) or 0),
+        "keep": 0,  # every match is kept
     }
 
 
