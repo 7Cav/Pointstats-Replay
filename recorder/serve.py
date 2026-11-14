@@ -6,6 +6,7 @@ Usage, from the project folder:
 Pages:
   /                         home: the servers, then each server's matches
   /replay/<server>/<match>  the replay (add ?download=1 to save it as one .html file)
+  /s/<link>                 a shared replay: read-only, no login, one match only (made with the 🔗 button)
   /maps                     Maps: pick a game, then /maps/hllv (Vietnam tactical map) or /maps/ww2 (WW2 tactical map)
   /hof                      Servers Hall of fame: stats over every recorded match
   /api/mymaps               the maps each user saved from Maps (data/usermaps/<login>.json)
@@ -63,6 +64,8 @@ TRUST_PROXY = ENV.get("WEB_TRUST_PROXY") == "1"
 PUBLIC = {("favicon.ico",), ("login",), ("auth.js",)}
 USERMAPS = ROOT / "data" / "usermaps"
 MAX_SAVED_MAPS = 200
+SHARES = ROOT / "data" / "shares.json"
+SHARE_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
 _lock = threading.Lock()
 NOT_YET = ("<!doctype html><meta charset='utf-8'><title>Not finished yet</title>"
            "<body style='background:#0f1210;color:#e6e8e3;font:15px system-ui;display:grid;place-items:center;height:90vh;margin:0'>"
@@ -252,6 +255,36 @@ def public_tacmap_html(game: str = "hllv") -> bytes:
     return c["html"]
 
 
+# ---- shared replay links (/s/<link>) -------------------------------------------
+# One link per match, made by any logged-in user, removed by its maker or an admin.
+# The link opens that one replay, read-only, without a login: no list, no other match, no download button.
+_shares_lock = threading.Lock()
+
+
+def load_shares() -> dict:
+    try:
+        return json.loads(SHARES.read_text(encoding="utf-8")).get("links", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def store_shares(links: dict) -> None:
+    SHARES.parent.mkdir(parents=True, exist_ok=True)
+    tmp = SHARES.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"links": links}, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, SHARES)
+
+
+def shares_by_match() -> dict:
+    """(server, match) -> link, for the match lists."""
+    with _shares_lock:
+        return {(v["server"], v["match"]): k for k, v in load_shares().items()}
+
+
+def is_recording(folder: Path) -> bool:
+    return json.loads((folder / "meta.json").read_text(encoding="utf-8")).get("status") == "recording"
+
+
 # ---- maps saved by the users (Maps) ------------------------------------------
 _maps_lock = threading.Lock()
 MAP_ID_RE = re.compile(r"^[a-z0-9_-]{1,24}$")
@@ -422,6 +455,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         parts = [unquote(p) for p in url.path.strip("/").split("/") if p]
         try:
+            if len(parts) == 2 and parts[0] == "s":   # shared replay link: no login
+                return self.shared_replay(parts[1])
             if tuple(parts) not in PUBLIC:
                 me = self.user()
                 if not me:
@@ -461,13 +496,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(server_list(admin))
             if len(parts) == 3 and parts[:2] == ["api", "matches"]:
                 ms = list_matches(parts[2])
+                links = shares_by_match()
+                for m in ms:
+                    m["share"] = links.get((parts[2], m["id"]))
                 return self.json(ms if admin else [m for m in ms if m["status"] != "recording"])
             if len(parts) == 3 and parts[0] == "replay":
                 folder = match_dir(parts[1], parts[2])
                 if not folder:
                     return self.not_found()
                 extra = {}
-                recording = json.loads((folder / "meta.json").read_text(encoding="utf-8")).get("status") == "recording"
+                recording = is_recording(folder)
                 # a match still being recorded: admins only (live view), never as a download
                 if recording and (not admin or "download" in parse_qs(url.query)):
                     return self.send(403, NOT_YET, "text/html; charset=utf-8")
@@ -527,6 +565,21 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("Error on %s", self.path)
             self.send(500, b"Server error, see the terminal", "text/plain; charset=utf-8")
 
+    def shared_replay(self, link: str):
+        """/s/<link>: one replay, read-only, for anyone who has the link."""
+        gone = ("<!doctype html><meta charset='utf-8'><title>Link not available</title>"
+                "<body style='background:#0f1210;color:#e6e8e3;font:15px system-ui;display:grid;place-items:center;height:90vh;margin:0'>"
+                "<div style='text-align:center'><h2>This replay link is not available</h2>"
+                "<p style='color:#9aa39b'>It was removed, or the address is incomplete.</p></div>").encode()
+        info = None
+        if SHARE_RE.match(link):
+            with _shares_lock:
+                info = load_shares().get(link)
+        folder = match_dir(info["server"], info["match"]) if info else None
+        if not folder or is_recording(folder):
+            return self.send(404, gone, "text/html; charset=utf-8", {"X-Robots-Tag": "noindex, nofollow"})
+        return self.send(200, replay_html(folder), "text/html; charset=utf-8", {"X-Robots-Tag": "noindex, nofollow"})
+
     # ---- POST: login, logout, own password, admin panel ----------------------------
     def do_POST(self):
         parts = [unquote(p) for p in urlparse(self.path).path.strip("/").split("/") if p]
@@ -559,6 +612,37 @@ class Handler(BaseHTTPRequestHandler):
                 AUTH.update(me["username"], password=data.get("new", ""))
                 token = AUTH.login(me["username"], data.get("new", ""), self.ip())   # stay logged in on this browser
                 return self.json({"ok": True}, extra={"Set-Cookie": self.cookie(token, 14 * 86400)})
+            if parts == ["api", "share"]:
+                folder = match_dir(str(data.get("server") or ""), str(data.get("match") or ""))
+                if not folder:
+                    return self.json({"error": "Unknown match."}, 404)
+                if is_recording(folder):
+                    return self.json({"error": "This match is still being recorded: share it once it has ended."}, 400)
+                key = (folder.parent.name, folder.name)
+                with _shares_lock:
+                    links = load_shares()
+                    link = next((k for k, v in links.items() if (v["server"], v["match"]) == key), None)
+                    if not link:
+                        link = secrets.token_urlsafe(18)
+                        links[link] = {"server": key[0], "match": key[1], "by": me["username"],
+                                       "created": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                        store_shares(links)
+                        log.info("%s shared the replay %s/%s", me["username"], *key)
+                    info = links[link]
+                return self.json({"link": link, "url": "/s/" + link, "by": info["by"], "created": info["created"],
+                                  "can_remove": me["role"] == "admin" or info["by"] == me["username"]})
+            if len(parts) == 4 and parts[:2] == ["api", "share"] and parts[3] == "delete":
+                with _shares_lock:
+                    links = load_shares()
+                    info = links.get(parts[2])
+                    if not info:
+                        return self.json({"ok": True})
+                    if me["role"] != "admin" and info["by"] != me["username"]:
+                        return self.json({"error": f"Only {info['by']} or an admin can remove this link."}, 403)
+                    del links[parts[2]]
+                    store_shares(links)
+                log.info("%s removed the shared link of %s/%s", me["username"], info["server"], info["match"])
+                return self.json({"ok": True})
             if parts[:2] == ["api", "mymaps"]:
                 now = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 with _maps_lock:

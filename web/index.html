@@ -58,6 +58,16 @@
   .badge.int { background: rgba(217,180,74,.13); color: var(--accent); }
   .empty, .error { color: var(--muted); padding: 30px; text-align: center; background: var(--panel); border: 1px dashed var(--line); border-radius: 10px; }
   .error { color: #ffb4ae; }
+  .btn.shared { border-color: var(--accent); color: var(--accent); }
+  dialog#share { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; width: min(520px, calc(100vw - 32px)); }
+  dialog#share::backdrop { background: rgba(0,0,0,.55); }
+  dialog#share h3 { margin: 0 0 6px; font-size: 16px; }
+  dialog#share p { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+  dialog#share .row { display: flex; gap: 8px; }
+  dialog#share input { flex: 1; min-width: 0; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; font: inherit; font-size: 13px; }
+  dialog#share .foot { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
+  dialog#share .foot .by { color: var(--faint); font-size: 12px; margin-right: auto; }
+  dialog#share .msg { color: #ffb4ae; font-size: 13px; margin-top: 8px; min-height: 1em; }
   footer { color: var(--faint); font-size: 12px; text-align: center; padding: 10px 20px 24px; }
   @media (max-width: 760px) {
     .match { grid-template-columns: 1fr auto; }
@@ -73,6 +83,13 @@
   <span class="crumb" id="crumb"></span>
 </header>
 <main id="main"><div class="empty">Loading…</div></main>
+<dialog id="share">
+  <h3>Share this replay</h3>
+  <p>Anyone with this link can watch this one replay, read-only, without an account. They cannot see the other matches.</p>
+  <div class="row"><input id="shUrl" readonly><button class="btn primary" id="shCopy">Copy</button></div>
+  <div class="msg" id="shMsg"></div>
+  <div class="foot"><span class="by" id="shBy"></span><button class="btn" id="shDel">Stop sharing</button><button class="btn" id="shClose">Close</button></div>
+</dialog>
 <footer>Recorded from CRCON (read-only). Garrisons, outposts and vehicles in replays are estimates.</footer>
 
 <script>
@@ -133,14 +150,46 @@ async function serverPage(key) {
         <div class="map">${esc(m.map_name)}${badge}<small>${esc(mode(m.game_mode))} · ${m.players} players</small></div>
         ${score(m, s.game)}
         <span class="dur">${dur(m.duration_s)}</span>
-        <div class="actions"><a class="btn primary" href="${href}">▶ Watch</a>${m.status === 'recording' ? '' : `<a class="btn dl" href="${href}?download=1" title="Save as one .html file">⤓</a>`}</div>
+        <div class="actions"><a class="btn primary" href="${href}">▶ Watch</a>${m.status === 'recording' ? '' : `<button class="btn sh${m.share ? ' shared' : ''}" data-id="${esc(m.id)}" title="${m.share ? 'Shared: get the link' : 'Get a read-only link to share'}">🔗</button><a class="btn dl" href="${href}?download=1" title="Save as one .html file">⤓</a>`}</div>
       </div>`;
     }).join('');
-    $('list').querySelectorAll('.match').forEach(el => el.onclick = e => { if (!e.target.closest('a')) location.href = el.dataset.href; });
+    $('list').querySelectorAll('.match').forEach(el => el.onclick = e => { if (!e.target.closest('a,button')) location.href = el.dataset.href; });
+    $('list').querySelectorAll('button.sh').forEach(b => b.onclick = () => share(key, b.dataset.id, b));
   };
   if (maps.includes(keep)) $('fMap').value = keep;
   $('fMap').onchange = draw; draw();
 }
+
+async function post(url, data) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status + ' ' + r.statusText);
+  return j;
+}
+async function share(server, match, btn) {
+  const d = $('share');
+  $('shMsg').textContent = ''; $('shUrl').value = 'Making the link…'; $('shBy').textContent = ''; $('shDel').style.display = 'none';
+  d.showModal();
+  try {
+    const s = await post('/api/share', { server, match });
+    $('shUrl').value = location.origin + s.url;
+    $('shBy').textContent = `Shared by ${s.by} · ${day(s.created)}`;
+    $('shDel').style.display = s.can_remove ? '' : 'none';
+    btn.classList.add('shared');
+    $('shUrl').select();
+    $('shDel').onclick = async () => {
+      if (!confirm('Stop sharing? The link will stop working for everyone who has it.')) return;
+      try { await post(`/api/share/${encodeURIComponent(s.link)}/delete`); btn.classList.remove('shared'); d.close(); }
+      catch (e) { $('shMsg').textContent = e.message; }
+    };
+  } catch (e) { $('shUrl').value = ''; $('shMsg').textContent = e.message; }
+}
+$('shCopy').onclick = async () => {
+  const v = $('shUrl').value; if (!v.startsWith('http')) return;
+  try { await navigator.clipboard.writeText(v); } catch { $('shUrl').select(); document.execCommand('copy'); }
+  $('shCopy').textContent = 'Copied ✓'; setTimeout(() => $('shCopy').textContent = 'Copy', 1500);
+};
+$('shClose').onclick = () => $('share').close();
 
 async function route() {
   const key = decodeURIComponent(location.hash.slice(1));
@@ -149,7 +198,7 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 route();
-setInterval(() => { if (!document.hidden) route(); }, 60000);   // keep "recording now" fresh
+setInterval(() => { if (!document.hidden && !$('share').open) route(); }, 60000);   // keep "recording now" fresh
 </script>
 <script>if (location.protocol.startsWith("http")) { const sc = document.createElement("script"); sc.src = "/auth.js"; document.body.appendChild(sc); }</script>
 </body>
