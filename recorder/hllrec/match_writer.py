@@ -289,3 +289,187 @@ def apply_retention(server_dir: Path, keep: int) -> list:
         deleted.append(d.name)
     return deleted
 
+
+# ---- joining the parts of one match ------------------------------------------
+# When the recorder restarts in the middle of a match (update, reboot), the part before the
+# restart is saved as "interrupted" and the rest goes to a new folder. merge_parts() joins
+# those parts back into the first folder, as one match, and deletes the other folders.
+
+PART_WINDOW = 180   # parts of the same match start within this many seconds of each other
+
+
+def _iso_ts(iso) -> float:
+    try:
+        return datetime.fromisoformat(iso).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _read_lines(d: Path, name: str) -> list:
+    f = d / f"{name}.jsonl.xz"
+    if not f.exists():
+        return []
+    out = []
+    with lzma.open(f, "rt", encoding="utf-8") as src:
+        for line in src:
+            line = line.strip()
+            if line:
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    pass
+    return out
+
+
+def _write_lines(d: Path, name: str, lines: list) -> int:
+    target = d / f"{name}.jsonl.xz"
+    tmp = d / f"{name}.jsonl.xz.tmp"
+    with lzma.open(tmp, "wt", encoding="utf-8", preset=6) as dst:
+        for line in lines:
+            dst.write(json.dumps(line, separators=(",", ":"), ensure_ascii=False) + "\n")
+    tmp.replace(target)
+    return target.stat().st_size
+
+
+def _find_part_groups(server_dir: Path) -> list:
+    """Groups of finished folders that are parts of one match: same map, started within
+    PART_WINDOW seconds, every part but the last one interrupted."""
+    metas = []
+    for meta_path in server_dir.glob("*/meta.json"):
+        try:
+            m = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if m.get("status") in ("complete", "interrupted") and m.get("start_utc"):
+            metas.append((meta_path.parent, m))
+    metas.sort(key=lambda x: (_iso_ts(x[1]["start_utc"]), x[0].name))
+    groups, cur = [], []
+    for d, m in metas:
+        if cur and m.get("map_id") == cur[0][1].get("map_id") \
+                and _iso_ts(m["start_utc"]) - _iso_ts(cur[0][1]["start_utc"]) <= PART_WINDOW:
+            cur.append((d, m))
+            continue
+        if len(cur) > 1:
+            groups.append(cur)
+        cur = [(d, m)]
+    if len(cur) > 1:
+        groups.append(cur)
+    out = []
+    for g in groups:
+        g.sort(key=lambda x: (_iso_ts(x[1].get("end_utc")), x[0].name))   # in the order they were recorded
+        if all(m.get("status") == "interrupted" for _, m in g[:-1]):
+            out.append(g)
+    return out
+
+
+def _merge_group(group: list) -> str:
+    base_dir, base = min(group, key=lambda x: (_iso_ts(x[1]["start_utc"]), x[0].name))
+    t0 = _iso_ts(base["start_utc"])
+    players, index = [], {}
+    frames, stats, teams, events, gaps = [], [], [], [], []
+    seen_events = set()
+    last_t = {"frames": -1.0, "stats": -1.0, "teams": -1.0}
+    last_pos = {}                 # merged index -> has a position
+    for d, m in group:
+        shift = _iso_ts(m["start_utc"]) - t0
+        try:
+            plist = json.loads((d / "players.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            plist = []
+        remap = {}
+        for i, p in enumerate(plist):
+            j = index.get(p.get("id"))
+            if j is None:
+                j = index[p.get("id")] = len(players)
+                players.append(dict(p))
+            else:
+                players[j].update({k: v for k, v in p.items() if v not in (None, "", 0)})
+            remap[i] = j
+        rm = lambda i: remap.get(i, i) if isinstance(i, int) else i
+
+        part_frames = _read_lines(d, "frames")
+        first = True
+        for line in part_frames:
+            t = round(line["t"] + shift, 1)
+            if t <= last_t["frames"]:
+                continue
+            p = [[rm(row[0]), *row[1:]] for row in line.get("p", [])]
+            if first and frames:
+                # players seen before the restart but not after it have left: no position
+                gaps.append([frames[-1]["t"], t])
+                now_seen = {row[0] for row in p}
+                gone = [[i] for i, has in last_pos.items() if has and i not in now_seen]
+                if gone:
+                    frames.append({"t": t, "p": gone})
+                    for (i,) in gone:
+                        last_pos[i] = False
+            first = False
+            new = {"t": t, "p": p}
+            if "u" in line:
+                new["u"] = [[rm(row[0]), *row[1:]] for row in line["u"]]
+            for row in p:
+                last_pos[row[0]] = len(row) > 1
+            frames.append(new)
+            last_t["frames"] = t
+
+        for line in _read_lines(d, "stats"):
+            t = round(line["t"] + shift, 1)
+            if t <= last_t["stats"]:
+                continue
+            stats.append({"t": t, "s": [[rm(r[0]), *r[1:]] for r in line.get("s", [])]})
+            last_t["stats"] = t
+
+        for line in _read_lines(d, "teams"):
+            t = round(line["t"] + shift, 1)
+            if t <= last_t["teams"]:
+                continue
+            line = dict(line, t=t)
+            if isinstance(line.get("c"), dict):
+                line["c"] = {k: rm(v) for k, v in line["c"].items()}
+            teams.append(line)
+            last_t["teams"] = t
+
+        for ev in _read_lines(d, "events"):
+            t = round(ev.get("t", 0) + shift, 1)
+            rest = {k: v for k, v in ev.items() if k != "t"}
+            # the same log line is read again after a restart: keep it once
+            key = (round(t), json.dumps(rest, sort_keys=True, ensure_ascii=False))
+            if key in seen_events:
+                continue
+            seen_events.add(key)
+            events.append({"t": t, **rest})
+    events.sort(key=lambda e: e["t"])
+
+    last_dir, last = group[-1]
+    meta = dict(base)
+    meta.update({
+        "end_utc": last.get("end_utc"),
+        "status": last.get("status"),
+        "score": last.get("score") or base.get("score"),
+        "duration_s": max([int(frames[-1]["t"]) if frames else 0] + [m.get("duration_s") or 0 for _, m in group]),
+        "frames": len(frames), "events": len(events), "players": len(players),
+        "parts": sum(m.get("parts", 1) for _, m in group),
+        "gaps": base.get("gaps", []) + gaps,
+        "merged_from": base.get("merged_from", []) + [d.name for d, _ in group if d != base_dir]
+                       + [n for d, m in group if d != base_dir for n in m.get("merged_from", [])],
+    })
+    meta["bytes_frames"] = _write_lines(base_dir, "frames", frames)
+    meta["bytes_events"] = _write_lines(base_dir, "events", events)
+    meta["bytes_stats"] = _write_lines(base_dir, "stats", stats)
+    meta["bytes_teams"] = _write_lines(base_dir, "teams", teams)
+    _write_json(base_dir / "players.json", players)
+    _write_json(base_dir / "meta.json", meta)
+    for d, _ in group:
+        if d != base_dir:
+            shutil.rmtree(d, ignore_errors=True)
+    return base_dir.name
+
+
+def merge_parts(server_dir: Path) -> list:
+    """Join the parts of matches split by a recorder restart. Returns [(kept folder, parts joined)]."""
+    done = []
+    if not server_dir.is_dir():
+        return done
+    for group in _find_part_groups(server_dir):
+        done.append((_merge_group(group), len(group)))
+    return done

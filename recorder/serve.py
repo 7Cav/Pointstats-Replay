@@ -281,6 +281,20 @@ def shares_by_match() -> dict:
         return {(v["server"], v["match"]): k for k, v in load_shares().items()}
 
 
+def merged_into(server: str, match: str) -> Path | None:
+    """A match folder joined into another one (restart during the match): where it is now."""
+    base = DATA / server
+    if not base.is_dir() or base.resolve().parent != DATA.resolve():
+        return None
+    for meta_path in base.glob("*/meta.json"):
+        try:
+            if match in (json.loads(meta_path.read_text(encoding="utf-8")).get("merged_from") or []):
+                return meta_path.parent
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def is_recording(folder: Path) -> bool:
     return json.loads((folder / "meta.json").read_text(encoding="utf-8")).get("status") == "recording"
 
@@ -576,6 +590,8 @@ class Handler(BaseHTTPRequestHandler):
             with _shares_lock:
                 info = load_shares().get(link)
         folder = match_dir(info["server"], info["match"]) if info else None
+        if info and not folder:
+            folder = merged_into(info["server"], info["match"])
         if not folder or is_recording(folder):
             return self.send(404, gone, "text/html; charset=utf-8", {"X-Robots-Tag": "noindex, nofollow"})
         return self.send(200, replay_html(folder), "text/html; charset=utf-8", {"X-Robots-Tag": "noindex, nofollow"})

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .config import ServerConfig
 from .crcon import Crcon, CrconError
-from .match_writer import MatchWriter, apply_retention, finalize_interrupted
+from .match_writer import MatchWriter, apply_retention, finalize_interrupted, merge_parts
 
 GAMESTATE_EVERY = 15        # seconds
 SLOW_SECONDS = 2.0          # response slower than this = CRCON under load
@@ -160,8 +160,17 @@ class ServerRecorder(threading.Thread):
                           self.match.dir.name, status, meta["duration_s"] // 60, meta["players"],
                           (meta.get("bytes_frames", 0) + meta.get("bytes_events", 0)) / 1024)
         self.match = None
+        self._merge_parts()
         for name in apply_retention(self.dir, self.keep):
             self.log.info("Old match deleted (keeping %d): %s", self.keep, name)
+
+    def _merge_parts(self) -> None:
+        """A match split by a restart of the recorder becomes one match again."""
+        try:
+            for name, n in merge_parts(self.dir):
+                self.log.info("Joined %d parts of one match (restart during the match): %s", n, name)
+        except Exception:  # noqa: BLE001 - never stop recording because of this
+            self.log.exception("Could not join the parts of a match")
 
     # ---- match boundaries ----------------------------------------------------
     # Authoritative signals are CRCON's "MATCH START" / "MATCH ENDED" log lines.
@@ -329,6 +338,7 @@ class ServerRecorder(threading.Thread):
     def run(self) -> None:
         for name in finalize_interrupted(self.dir):
             self.log.info("Recovered an interrupted match: %s", name)
+        self._merge_parts()
         self.log.info("Following %s", self.server.url)
         next_logs = 0.0
         while not self.stop_event.is_set():
