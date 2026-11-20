@@ -1335,11 +1335,12 @@ function renderStrongpoints() {
   if (!SECTORS.length) { $('sp').innerHTML = ''; return; }
   let html = '<h2>Active strongpoints</h2>';
   ORDER.forEach((si, k) => {
-    const s = SECTORS[si], conf = (MAPD.active[si] || {}).conf || 0;
-    html += `<div class="sp-row"><span class="sec">Sector ${k + 1}</span><select data-si="${si}"><option value="">? unknown</option>` +
+    const s = SECTORS[si], conf = (MAPD.active[si] || {}).conf || 0, why = (MAPD.active[si] || {}).why;
+    const unk = why === 'not contested' ? '? not fought (never capturable)' : why === 'too little fighting' ? '? unknown (too little fighting)' : '? unknown';
+    html += `<div class="sp-row"><span class="sec">Sector ${k + 1}</span><select data-si="${si}"><option value="">${unk}</option>` +
       s.strongpoints.map((p, j) => `<option value="${j}" ${active[si] === j ? 'selected' : ''}>${esc(p.name)}${AUTO[si] === j ? (conf >= 0.6 ? ' (auto)' : ' (auto, unsure)') : ''}</option>`).join('') + '</select></div>';
   });
-  html += `<div class="sp-note">Found from where players fought. Sector 1 is the ${TA} side.${SCORES.length ? '' : (R.meta.game_mode && R.meta.game_mode !== 'warfare') ? ' Sector colours are shown for Warfare only.' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
+  html += `<div class="sp-note">Found from the kills and the captures while each sector could be taken. A sector nobody fought for shows its possible points with "?": pick the right one in the list. Sector 1 is the ${TA} side.${SCORES.length ? '' : (R.meta.game_mode && R.meta.game_mode !== 'warfare') ? ' Sector colours are shown for Warfare only.' : ' No score history in this recording, so sectors are not coloured.'}${MAPD.note ? ' ' + esc(MAPD.note) : ''}</div>`;
   $('sp').innerHTML = html;
   $('sp').querySelectorAll('select').forEach(el => el.onchange = () => { active[+el.dataset.si] = el.value === '' ? null : +el.value; draw(); });
 }
@@ -1857,7 +1858,7 @@ function computeStats() {
 const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
 const num = n => Math.round(n).toLocaleString();
 function board(title, rows, val, fmtv, opts = {}) {
-  const list = rows.filter(r => (opts.filter ? opts.filter(r) : true) && val(r) > 0).sort((a, b) => val(b) - val(a)).slice(0, opts.n || 5);
+  const list = rows.filter(r => (opts.filter ? opts.filter(r) : true) && val(r) > 0).sort((a, b) => val(b) - val(a)).slice(0, opts.n || 10);
   return `<div class="board"><h4>${title}${opts.hint ? `<span>${opts.hint}</span>` : ''}</h4>` + (list.length ?
     '<ol>' + list.map((r, k) => `<li data-i="${r.i}" title="Open ${esc(r.name)}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[r.team] || '#888'}"></span><span class="nm">${esc(r.name)}</span><span class="val">${fmtv(val(r), r)}</span></li>`).join('') + '</ol>'
     : '<div class="empty">Nothing recorded</div>') + '</div>';
@@ -1899,10 +1900,17 @@ function renderPlayersTab() {
     board('Most team kills', R2, r => r.tks, num) +
     board('Team-killed the most', R2, r => r.deathsByTk, num) + '</div>';
   // rivalries
-  const riv = Object.entries(S.pairs).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const riv = Object.entries(S.pairs).sort((a, b) => b[1] - a[1]).slice(0, 10);
   h += `<div class="boards" style="margin-top:8px"><div class="board"><h4>Rivalries<span>killed the same player most</span></h4><ol>` +
     riv.map(([key, n], k) => { const [a, b] = key.split('>').map(Number), ta = (units[a].at(-1) || [])[1];
       return `<li data-i="${a}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[ta] || '#888'}"></span><span class="nm">${esc(P[a].name)} → ${esc(P[b].name)}</span><span class="val">${n}</span></li>`; }).join('') + '</ol></div></div>';
+  const SS = siteStats(), sumS = k => SS.pl.reduce((n, x) => n + x[k], 0);
+  h += `<div class="st-cat">Spawn points &amp; revives (est.) <small>the game does not log them: found from where players spawn and fall · ${num(SS.revives)} revives seen, ${num(SS.credited)} next to a medic</small></div><div class="boards">` +
+    board('Garrisons destroyed', R2, r => SS.pl[r.i].gar, num, { hint: `${num(sumS('gar'))} in the match` }) +
+    board('Outposts destroyed', R2, r => SS.pl[r.i].out, num, { hint: `${num(sumS('out'))} in the match` }) +
+    (WW2 ? '' : board('Tunnels destroyed', R2, r => SS.pl[r.i].tun, num, { hint: `${num(sumS('tun'))} in the match` })) +
+    board('Revives', R2, r => SS.pl[r.i].revGiven, num, { hint: 'medic next to the body' }) +
+    board('Revived the most', R2, r => SS.pl[r.i].revived, num, { hint: 'got back up where he fell' }) + '</div>';
   h += `<div class="st-cat">Roles</div><div class="boards">` +
     board('Time as squad / tank leader', R2, r => r.slTime, fmt) +
     board('Time as medic', R2, r => r.roleTime.medic || 0, fmt) +
@@ -1937,7 +1945,10 @@ function renderPlayersTab() {
     ['Steps', r => r.steps, num], ['Walked', r => r.walk, km], ['Driven', r => r.drive, km], ['Tank', r => r.tank, km], ['Flown', r => r.fly, km],
     ['Alive', r => r.alive, fmt], ['Lives', r => r.lives], ['Avenged', r => X.pl[r.i].avenged], ['Traded', r => X.pl[r.i].traded],
     ['On point', r => X.pl[r.i].onPoint, fmt], ['Veh. destr.', r => S.hasSB && r.sb ? r.sb.vdestroyed : r.vehEst],
-    ['Shutdowns', r => EXX.pl[r.i].shut], ['Level', r => EXX.level(r.i)],
+    ['Shutdowns', r => EXX.pl[r.i].shut],
+    ['Garrisons destr.', r => SS.pl[r.i].gar], ['Outposts destr.', r => SS.pl[r.i].out], ...(WW2 ? [] : [['Tunnels destr.', r => SS.pl[r.i].tun]]),
+    ['Revives', r => SS.pl[r.i].revGiven], ['Revived', r => SS.pl[r.i].revived],
+    ['Level', r => EXX.level(r.i)],
   ];
   if (EXX.hasPlat) cols.push(['Platform', r => PLAT_NAME[P[r.i].plat] || '', null], ['Hours on server', r => P[r.i].hours ?? 0, v => Math.round(v)]);
   if (EXX.chat.team + EXX.chat.unit + EXX.chat.all) cols.push(['Chat', r => EXX.pl[r.i].chat]);
@@ -1955,6 +1966,45 @@ function renderPlayersTab() {
   };
   drawTable();
   $('tab-players').querySelectorAll('.board li').forEach(li => li.onclick = () => goPlayer(+li.dataset.i));
+}
+// ---------- spawn points destroyed and revives, per player (estimates) ----------
+// Destroyed: from the spawn points found on the map (getSites): the enemy who reached it after its last use.
+// Revived: a player killed who comes back where he fell (within 15 m, 8 to 150 s later) instead of redeploying.
+// The revive is given to the nearest medic of his team who was within 8 m of the body in the 30 s before.
+// The game logs neither, so both are estimates.
+let SITE_STATS = null;
+function siteStats() {
+  if (SITE_STATS) return SITE_STATS;
+  const pl = P.map(() => ({ gar: 0, out: 0, tun: 0, revGiven: 0, revived: 0 }));
+  for (const c of getSites()) {
+    if (!c.destroyed || c.destroyed.i == null) continue;
+    const k = c.kind === 'garrison' ? 'gar' : c.kind === 'outpost' ? 'out' : c.kind === 'tunnel' ? 'tun' : null;
+    if (k) pl[c.destroyed.i][k]++;
+  }
+  const deathsOf = new Map();
+  for (const k of kills) (deathsOf.get(k.v) || deathsOf.set(k.v, []).get(k.v)).push(k.t);
+  let revives = 0, credited = 0;
+  for (const s2 of spawns) {
+    if (!s2.rev) continue;
+    const tr = tracks[s2.i]; let q = bisect(tr, s2.t - 0.01);
+    while (q >= 0 && isNaN(tr[q][1])) q--;
+    const gone = q >= 0 ? tr[q][0] : null;
+    if (gone == null || !(deathsOf.get(s2.i) || []).some(t => t >= gone - 8 && t <= s2.t)) continue;   // no kill: a gap in the data
+    revives++; pl[s2.i].revived++;
+    let best = null;
+    for (let i = 0; i < N; i++) {
+      if (i === s2.i) continue;
+      for (let t = Math.max(gone, s2.t - 30); t <= s2.t + 2; t += 2) {
+        const u = unitAt(i, t); if (!u || u[1] !== s2.team || u[3] !== 'medic') continue;
+        const p = sample(i, t); if (!p) continue;
+        const d = Math.hypot(p.x - s2.x, p.y - s2.y);
+        if (d <= 800 && (!best || d < best.d)) best = { i, d };
+      }
+    }
+    if (best) { pl[best.i].revGiven++; credited++; }
+  }
+  SITE_STATS = { pl, revives, credited };
+  return SITE_STATS;
 }
 function goPlayer(i) { window.scrollTo({ top: 0, behavior: 'smooth' }); openPlayer(i); }
 
@@ -2074,7 +2124,7 @@ function armorSection() {
     h += `<div class="us ${better > 0 ? 'better' : ''}">${na && f ? f(a) : a}</div><div class="lab">${lab}</div><div class="${better < 0 ? 'better' : ''}">${na && f ? f(b) : b}</div>`;
   }
   h += '</div><div class="charts" style="margin-top:10px">' + ['chArmTarget', 'chArmGun', 'chArmTime', 'chArmLost'].map(id => `<div class="chart" id="${id}"></div>`).join('') + '</div>';
-  const top = tm => Object.entries(T[tm].players).map(([i, n]) => ({ i: +i, n })).sort((a, b) => b.n - a.n).slice(0, 5);
+  const top = tm => Object.entries(T[tm].players).map(([i, n]) => ({ i: +i, n })).sort((a, b) => b.n - a.n).slice(0, 10);
   h += '<div class="boards" style="margin-top:8px">' + ['allies', 'axis'].map(tm => `<div class="board"><h4>Top tankers · ${TEAM_NAME[tm]}<span>kills from tanks</span></h4>` +
     (top(tm).length ? '<ol>' + top(tm).map((x, k) => `<li data-i="${x.i}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[tm]}"></span><span class="nm">${esc(P[x.i].name)}</span><span class="val">${x.n}</span></li>`).join('') + '</ol>' : '<div class="empty">No tank kills</div>') + '</div>').join('');
   const models = Object.entries({ ...A.model, ...B.model }).length ? ['allies', 'axis'].map(tm => `<div class="board"><h4>Tank models used · ${TEAM_NAME[tm]}<span>kills per model</span></h4>` +
@@ -2627,7 +2677,7 @@ function renderPlayerCard() {
   // weapons, victims, killers, roles
   const wc = {}; lives.forEach(L => L.kills.forEach(k => { if (k.a === 'KILL') wc[k.w || '?'] = (wc[k.w || '?'] || 0) + 1; }));
   const vic = {}, kil = {}; for (const k of kills) { if (k.a !== 'KILL') continue; if (k.k === i) vic[k.v] = (vic[k.v] || 0) + 1; if (k.v === i) kil[k.k] = (kil[k.k] || 0) + 1; }
-  const list = (title, hint, o, f) => `<div class="board"><h4>${title}<span>${hint}</span></h4>` + (Object.keys(o).length ? '<ol>' + Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `<li ${f.i ? `data-i="${k}"` : ''}><span class="nm">${f.n(k)}</span><span class="val">${f.v ? f.v(v) : v}</span></li>`).join('') + '</ol>' : '<div class="empty">Nothing recorded</div>') + '</div>';
+  const list = (title, hint, o, f) => `<div class="board"><h4>${title}<span>${hint}</span></h4>` + (Object.keys(o).length ? '<ol>' + Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => `<li ${f.i ? `data-i="${k}"` : ''}><span class="nm">${f.n(k)}</span><span class="val">${f.v ? f.v(v) : v}</span></li>`).join('') + '</ol>' : '<div class="empty">Nothing recorded</div>') + '</div>';
   h += `<div class="st-cat">Details</div><div class="pc-cols">` +
     list('Weapons', 'kills', wc, { n: w => `${esc(w)} <span style="color:var(--faint)">· ${wcat(w)}</span>` }) +
     list('Killed most', 'click to open', vic, { i: 1, n: v => `<span class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${C_TEAM[teamAt(+v, T1)] || '#888'};margin-right:6px"></span>${esc(P[v].name)}` }) +
