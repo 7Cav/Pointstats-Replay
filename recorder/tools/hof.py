@@ -22,7 +22,7 @@ import sites  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SUMMARIES = ROOT / "data" / "summaries"
-SUMMARY_VERSION = 4
+SUMMARY_VERSION = 5
 ABILITY = re.compile(r"STRIKE|NAPALM|BOMBING RUN|STRAFING|PRECISION|SUPPLY DROP", re.I)
 # weapon -> category (first match wins), Vietnam and WW2 names
 WCAT = [
@@ -48,6 +48,93 @@ def wcat(w: str) -> str:
 STAT_COLS = ("kills", "deaths", "tks", "vkills", "vdestroyed", "combat", "offense", "defense", "support")
 
 
+def points_destroyed(stats: list) -> dict:
+    """Spawn points destroyed, read from the combat score (the same rule as the replay page):
+    +50 an outpost, +150 a garrison or tunnel by hand, +100 from a distance. A jump bigger than
+    the player's kills in the same 15 s can explain is cut into those amounts; a jump in a window
+    where his "vehicles destroyed" count went up is left out (vehicles give similar points).
+    Returns {player index: {"out": n, "gar": n}} (gar = garrisons and tunnels)."""
+    out, last = {}, {}
+    for line in stats:
+        for r in line["s"]:
+            p = last.get(r[0])
+            last[r[0]] = r
+            if not p:
+                continue
+            dk, dc = max(0, r[1] - p[1]), r[6] - p[6]
+            if r[5] != p[5] or dc <= 0:
+                continue
+            kill_pts, left = 3 + 15 * dk, dc
+            while left > kill_pts:
+                b = next((v for v in (150, 100, 50) if v <= left), None)
+                if not b:
+                    break
+                d = out.setdefault(r[0], {"out": 0, "gar": 0})
+                d["out" if b == 50 else "gar"] += 1
+                left -= b
+    return out
+
+
+def revives(frames: list, events: list, index: dict) -> tuple:
+    """Revives (est., the same rule as the replay page): a player killed who comes back where he
+    fell (within 15 m, 8 to 150 s later); given to the nearest medic of his team within 8 m of
+    him in the 30 s before. Returns ({index: times revived}, {index: revives given})."""
+    deaths = {}
+    for e in events:
+        if e.get("a") in ("KILL", "TEAM KILL") and index.get(e.get("p2")) is not None:
+            deaths.setdefault(index[e["p2"]], []).append(e["t"])
+    cands, pos, last, unit = [], {}, {}, {}
+    for f in frames:
+        t = f["t"]
+        for u in f.get("u", []):
+            unit[u[0]] = (u[1], u[2], u[3])
+        for q in f["p"]:
+            i = q[0]
+            if len(q) == 4:
+                xy = (q[1] * 10, q[2] * 10)
+                if i not in pos and i in last:
+                    gt, gx, gy = last[i]
+                    gap = t - gt
+                    if 8 <= gap < 150 and math.dist(xy, (gx, gy)) < 1500 \
+                            and any(gt - 8 <= d <= t for d in deaths.get(i, [])):
+                        cands.append({"i": i, "t": t, "xy": xy, "from": max(gt, t - 30), "team": (unit.get(i) or (None,))[0], "best": None})
+                pos[i] = xy
+                last[i] = (t, *xy)
+            else:
+                pos.pop(i, None)
+    revived, given = {}, {}
+    for c in cands:
+        revived[c["i"]] = revived.get(c["i"], 0) + 1
+    if cands:
+        pos, unit, k = {}, {}, 0
+        cands.sort(key=lambda c: c["from"])
+        for f in frames:
+            t = f["t"]
+            for u in f.get("u", []):
+                unit[u[0]] = (u[1], u[2], u[3])
+            for q in f["p"]:
+                if len(q) == 4:
+                    pos[q[0]] = (q[1] * 10, q[2] * 10)
+                else:
+                    pos.pop(q[0], None)
+            for c in cands:
+                if c["from"] > t:
+                    break
+                if t > c["t"] + 2:
+                    continue
+                for i, xy in pos.items():
+                    u = unit.get(i)
+                    if i == c["i"] or not u or u[0] != c["team"] or u[2] != "medic":
+                        continue
+                    d = math.dist(xy, c["xy"])
+                    if d <= 800 and (c["best"] is None or d < c["best"][1]):
+                        c["best"] = (i, d)
+        for c in cands:
+            if c["best"]:
+                given[c["best"][0]] = given.get(c["best"][0], 0) + 1
+    return revived, given
+
+
 def _sources(folder: Path) -> list:
     return [p for p in folder.iterdir() if p.is_file()]
 
@@ -71,7 +158,7 @@ def summarize(folder: Path, maps_cfg: dict | None = None) -> dict:
             P[i] = {"id": p["id"], "name": p.get("name", ""), "clan": p.get("clan", ""), "team": {}, "roles": {},
                     "kills": 0, "deaths": 0, "tks": 0, "weapons": {}, "longest": 0, "cmd": 0, "alive": 0,
                     "lives": 0, "streak": 0, "level": p.get("level"), "plat": p.get("plat"), "hours": p.get("hours"),
-                    "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "victims": {}, "dbytk": 0, "destroyed": {}}
+                    "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "victims": {}, "dbytk": 0, "destroyed": {}, "revives": 0, "revived": 0}
         return P[i]
 
     # positions and roles over time: time alive per role and team
@@ -144,20 +231,40 @@ def summarize(folder: Path, maps_cfg: dict | None = None) -> dict:
     do_kills(float("inf"))
     for i in pos:
         if i in born: pl(i)["life"] = max(P[i]["life"], (last_t or 0) - born[i])
-    # spawn points destroyed (estimated, the same rules as the replay page)
+    # spawn points destroyed: from the combat score when the match has a scoreboard,
+    # otherwise estimated from where players spawned (the same rules as the replay page)
+    game = meta.get("game") or "hllv"
+    ww2 = game_dir_key(game) == "ww2"
+    est, tunnels = [], {}
     try:
-        game = meta.get("game") or "hllv"
         cfg, sp = load_configs(game)
         tac = map_payload(meta.get("map_id") or "", cfg, sp)
         if tac and not tac.get("unavailable"):
             ys = int(cfg[tac["id"]].get("player_y_sign", cfg.get("player_y_sign", 1)))
-            water = sites.load_water(tac["id"], cfg[tac["id"]], MAPS) if game_dir_key(game) == "hllv" else None
-            for di, kind, confirmed in sites.destroyed_sites(frames, events, stats, len(players), index, meta, tac, ys, water, game_dir_key(game) == "ww2"):
-                if stats and not confirmed:
-                    continue   # with a scoreboard, only count destructions the score confirms
-                d = pl(di)["destroyed"]; d[kind] = d.get(kind, 0) + 1
+            water = sites.load_water(tac["id"], cfg[tac["id"]], MAPS) if not ww2 else None
+            est = list(sites.destroyed_sites(frames, events, stats, len(players), index, meta, tac, ys, water, ww2))
     except Exception as e:  # noqa: BLE001 - the rest of the summary still counts
         print(f"Hall of fame: no spawn points for {folder.name}: {e}", file=sys.stderr)
+    by_points = points_destroyed(stats) if any(r[6] for line in stats for r in line["s"]) else None
+    for di, kind, confirmed in est:
+        if by_points is not None:
+            if kind == "tunnel":
+                tunnels[di] = tunnels.get(di, 0) + 1   # the score cannot tell a tunnel from a garrison: the map can
+            if kind != "other" or not confirmed:
+                continue
+        d = pl(di)["destroyed"]; d[kind] = d.get(kind, 0) + 1
+    for di, n in (by_points or {}).items():
+        d = pl(di)["destroyed"]
+        tun = 0 if ww2 else min(tunnels.get(di, 0), n["gar"])
+        for kind, v in (("outpost", n["out"]), ("garrison", n["gar"] - tun), ("tunnel", tun)):
+            if v:
+                d[kind] = d.get(kind, 0) + v
+    # revives (estimated)
+    revived, given = revives(frames, events, index)
+    for i, n in revived.items():
+        pl(i)["revived"] = n
+    for i, n in given.items():
+        pl(i)["revives"] = n
 
     # the game's own scoreboard: last row of each player
     sb = {}
@@ -240,7 +347,8 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
                                        "kills": 0, "deaths": 0, "tks": 0, "alive": 0, "cmd": 0, "lives": 0, "weapons": {}, "roles": {},
                                        "sb": {c: 0 for c in STAT_COLS}, "sb_matches": 0, "longest": 0, "streak": 0, "best": 0,
                                        "level": None, "plat": None, "hours": None, "last": None, "history": [],
-                                       "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "dbytk": 0, "destroyed": {}, "max": {}})
+                                       "cat": {}, "far": 0, "close": 0, "life": 0, "dist": 0, "rival": 0, "dbytk": 0, "destroyed": {}, "max": {},
+                                       "revives": 0, "revived": 0})
             a["name"], a["clan"] = p["name"], p["clan"] or a["clan"]   # latest name
             a["matches"] += 1
             if s["winner"] and p["team"]:
@@ -255,7 +363,7 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
                 a["sb_matches"] += 1
                 for c in STAT_COLS:
                     a["sb"][c] += p["sb"].get(c, 0)
-            for f in ("far", "close", "dist", "dbytk"):
+            for f in ("far", "close", "dist", "dbytk", "revives", "revived"):
                 a[f] += p.get(f, 0)
             for f in ("cat", "destroyed"):
                 for kk, n in (p.get(f) or {}).items():
@@ -263,6 +371,7 @@ def hall_of_fame(data_dir: Path, server_names: dict | None = None, server: str |
             # best single match of each count ("Most ... in one match")
             one = {"deaths": p["deaths"], "tks": p["tks"], "far": p.get("far", 0), "close": p.get("close", 0), "dist": p.get("dist", 0),
                    "dbytk": p.get("dbytk", 0), "lives": p.get("lives", 0), "spawns": sum((p.get("destroyed") or {}).values()),
+                   "revives": p.get("revives", 0), "revived": p.get("revived", 0),
                    **{"c_" + kk: n for kk, n in (p.get("cat") or {}).items()}, **{"d_" + kk: n for kk, n in (p.get("destroyed") or {}).items()},
                    **{"sb_" + kk: n for kk, n in (p.get("sb") or {}).items()}}
             for kk, n in one.items():

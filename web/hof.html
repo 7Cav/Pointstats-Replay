@@ -194,10 +194,11 @@ function render() {
       pair('mine &amp; explosive kills', a => a.cat.mine || 0, 'c_mine', num, 'mines, satchels, claymores') + pair('tank gun kills', a => a.cat.tank || 0, 'c_tank', num, 'cannon and coax') +
       pair('vehicle MG kills', a => a.cat.vmg || 0, 'c_vmg') + pair('mortar &amp; artillery kills', a => a.cat.mortar || 0, 'c_mortar') +
       pair('commander ability kills', a => a.cat.ability || 0, 'c_ability', num, 'strikes, bombing runs') + (vn ? pair('helicopter kills', a => a.cat.heli || 0, 'c_heli') : '') + '</div>';
-    h += `<div class="st-cat">Spawn points destroyed <small>estimated like in the replays · confirmed by the scoreboard on matches recorded from October 15</small></div><div class="boards">` +
+    h += `<div class="st-cat">Spawn points destroyed &amp; revives <small>destroyed: from the combat points the game gives (+50 outpost, +150 / +100 garrison), estimated from the map on matches recorded before October 15 · revives: estimated like in the replays</small></div><div class="boards">` +
       pair('garrisons destroyed', a => a.destroyed.garrison || 0, 'd_garrison') + pair('outposts destroyed', a => a.destroyed.outpost || 0, 'd_outpost') +
       (vn ? pair('tunnels destroyed', a => a.destroyed.tunnel || 0, 'd_tunnel') : '') + pair('other spawn points destroyed', a => a.destroyed.other || 0, 'd_other', num, vn ? 'trucks, boats…' : 'airheads, trucks…') +
-      pair('spawn points destroyed (all)', a => a.spawnsD, 'spawns') + '</div>';
+      pair('spawn points destroyed (all)', a => a.spawnsD, 'spawns') +
+      pair('revives (est.)', a => a.revives || 0, 'revives', num, 'medic next to the body') + pair('times revived (est.)', a => a.revived || 0, 'revived', num, 'got back up where he fell') + '</div>';
     h += `<div class="st-cat">Movement &amp; survival</div><div class="boards">` +
       pair('distance travelled', a => a.dist, 'dist', v => (v / 1000).toFixed(1) + ' km', 'on foot and in vehicles') + pair('respawns', a => a.lives, 'lives') +
       board('Longest life', A, a => a.life, hrs, { hint: 'one life, one match' }) +
