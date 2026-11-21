@@ -98,7 +98,6 @@
   <div class="toolbar">
     <div class="tabs" id="tabs"><button class="tab on" data-v="leaders">Leaderboards</button><button class="tab" data-v="records">Records</button><button class="tab" data-v="players">All players</button><button class="tab" data-v="maps">Maps</button><button class="tab" data-v="player" hidden>Player</button></div>
     <label style="color:var(--muted);font-size:13px">Server <select id="srv"><option value="g:hllv">All Hell Let Loose: Vietnam servers</option></select></label>
-    <label style="color:var(--muted);font-size:13px" title="Ratios (K/D, win rate…) only count players with at least this many matches">Ratios from <select id="minm"><option>1</option><option selected>3</option><option>5</option><option>10</option></select> matches</label>
     <span class="note" id="note"></span>
   </div>
   <div id="view"><div class="empty-page">Loading…</div></div>
@@ -142,7 +141,6 @@ async function load() {
   render();
 }
 function setView(v) { view = v; document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('tabs').querySelector('[data-v=player]').hidden = v !== 'player'; render(); }
-const minM = () => +$('minm').value;
 // each box shows the top 10; "See more…" opens the full list (up to 1000), 100 per page
 let LISTS = {}, LISTV = null;
 const PER_PAGE = 100, MAX_LIST = 1000;
@@ -168,7 +166,7 @@ function tiles(list) { return '<div class="tiles">' + list.map(([v, l]) => `<div
 function render() {
   if (!H) return;
   if (!H.matches) { $('view').innerHTML = '<div class="empty-page">No finished match recorded yet. Matches appear here once they end.</div>'; return; }
-  const A = H.players, m = minM(), many = a => a.matches >= m, sum = f => A.reduce((n, a) => n + f(a), 0);
+  const A = H.players, many = () => true, sum = f => A.reduce((n, a) => n + f(a), 0);
   let h = '';
   LISTS = {};
   const inList = view === 'list' && LISTV;
@@ -181,9 +179,9 @@ function render() {
     const pair = (name, tot, k, f = num, hint) => board('Total ' + name, A, tot, f, { hint }) + board('Most ' + name + ' in one match', A, mx(k), f, { hint });
     h += `<div class="st-cat">Combat</div><div class="boards">` +
       board('Total kills', A, a => a.kills, num) + board('Most kills in one match', A, a => a.best, num) +
-      board('Best K/D', A, a => a.kd, v => v.toFixed(2), { filter: a => many(a) && a.kills >= 20, hint: `${m}+ matches, 20+ kills` }) +
-      board('Kills per hour alive', A, a => a.kph, v => v.toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches, 1 h+ alive` }) +
-      board('Average kills per match', A, a => a.kpm, v => v.toFixed(1), { filter: many, hint: `${m}+ matches` }) +
+      board('Best K/D', A, a => a.kd, v => v.toFixed(2), { filter: a => many(a) && a.kills >= 20, hint: '20+ kills' }) +
+      board('Kills per hour alive', A, a => a.kph, v => v.toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: '1 h+ alive' }) +
+      board('Average kills per match', A, a => a.kpm, v => v.toFixed(1), { filter: many }) +
       board('Longest kill', A, a => a.longest, v => v + ' m') + board('Best killstreak', A, a => a.streak, num, { hint: 'kills in one life' }) +
       board('Biggest rivalry', A, a => a.rival, num, { hint: 'kills on one enemy in a match' }) +
       pair('long-range kills', a => a.far, 'far', num, 'small arms, 200 m+') + pair('close-quarters kills', a => a.close, 'close', num, 'under 10 m') +
@@ -202,12 +200,12 @@ function render() {
     h += `<div class="st-cat">Movement &amp; survival</div><div class="boards">` +
       pair('distance travelled', a => a.dist, 'dist', v => (v / 1000).toFixed(1) + ' km', 'on foot and in vehicles') + pair('respawns', a => a.lives, 'lives') +
       board('Longest life', A, a => a.life, hrs, { hint: 'one life, one match' }) +
-      board('Fewest deaths per match', A, a => a.dpm ? 1 / a.dpm : 0, v => (1 / v).toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: `${m}+ matches` }) + '</div>';
+      board('Fewest deaths per match', A, a => a.dpm ? 1 / a.dpm : 0, v => (1 / v).toFixed(1), { filter: a => many(a) && a.alive > 3600, hint: '1 h+ alive' }) + '</div>';
     h += `<div class="st-cat">Scoreboard <small>the game's scores, matches recorded from October 15</small></div><div class="boards">` +
       pair('combat score', a => a.sb.combat, 'sb_combat') + pair('offense score', a => a.sb.offense, 'sb_offense') + pair('defense score', a => a.sb.defense, 'sb_defense') +
       pair('support score', a => a.sb.support, 'sb_support') + pair('vehicles destroyed', a => a.sb.vdestroyed, 'sb_vdestroyed') + pair('kills in vehicles', a => a.sb.vkills, 'sb_vkills') + '</div>';
     h += `<div class="st-cat">Roles &amp; presence</div><div class="boards">` +
-      board('Most matches played', A, a => a.matches, num) + board('Most wins', A, a => a.wins, num) + board('Win rate', A, a => a.wr, v => Math.round(100 * v) + '%', { filter: many, hint: `${m}+ matches` }) +
+      board('Most matches played', A, a => a.matches, num) + board('Most wins', A, a => a.wins, num) + board('Win rate', A, a => a.wr, v => Math.round(100 * v) + '%', { filter: many }) +
       board('Time played', A, a => a.alive, hrs, { hint: 'time alive' }) + board('Time as commander', A, a => a.cmd, hrs) + board('Time as squad leader', A, a => a.sl, hrs, { hint: 'SL and spotter' }) +
       board('Time in tanks', A, a => a.tank, hrs) + board('Time as medic', A, a => a.medic, hrs) + board('Time as engineer', A, a => a.eng, hrs) +
       board(H.game === 'ww2' ? 'Time as support' : 'Time as support / specialist', A, a => a.sup, hrs) + board('Time as anti-tank', A, a => a.at, hrs, { hint: H.game === 'ww2' ? '' : 'grenadier' }) +
@@ -293,7 +291,7 @@ function playerCharts() {
 }
 document.querySelectorAll('#tabs .tab').forEach(b => b.onclick = () => setView(b.dataset.v));
 $('srv').onchange = () => { load(); };
-$('minm').onchange = render;
+
 if (st.get('s')) { $('srv').insertAdjacentHTML('beforeend', `<option value="${esc(st.get('s'))}">${esc(st.get('s'))}</option>`); $('srv').value = st.get('s'); }
 if (st.get('p')) { current = st.get('p'); view = 'player'; $('tabs').querySelector('[data-v=player]').hidden = false; document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.v === 'player')); }
 load();
