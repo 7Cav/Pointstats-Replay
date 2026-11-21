@@ -1905,12 +1905,12 @@ function renderPlayersTab() {
     riv.map(([key, n], k) => { const [a, b] = key.split('>').map(Number), ta = (units[a].at(-1) || [])[1];
       return `<li data-i="${a}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[ta] || '#888'}"></span><span class="nm">${esc(P[a].name)} → ${esc(P[b].name)}</span><span class="val">${n}</span></li>`; }).join('') + '</ol></div></div>';
   const SS = siteStats(), sumS = k => SS.pl.reduce((n, x) => n + x[k], 0);
-  h += `<div class="st-cat">Spawn points &amp; revives (est.) <small>the game does not log them: found from where players spawn and fall · ${num(SS.revives)} revives seen, ${num(SS.credited)} next to a medic</small></div><div class="boards">` +
+  h += `<div class="st-cat">Spawn points &amp; revives <small>${SS.fromPoints ? 'destroyed: from the combat points the game gives (+50 outpost, +150 / +100 garrison)' : 'destroyed (est.): from where players spawned, no scoreboard in this recording'} · revives (est.): ${num(SS.revives)} players got back up where they fell, ${num(SS.credited)} with a medic next to them</small></div><div class="boards">` +
     board('Garrisons destroyed', R2, r => SS.pl[r.i].gar, num, { hint: `${num(sumS('gar'))} in the match` }) +
     board('Outposts destroyed', R2, r => SS.pl[r.i].out, num, { hint: `${num(sumS('out'))} in the match` }) +
     (WW2 ? '' : board('Tunnels destroyed', R2, r => SS.pl[r.i].tun, num, { hint: `${num(sumS('tun'))} in the match` })) +
-    board('Revives', R2, r => SS.pl[r.i].revGiven, num, { hint: 'medic next to the body' }) +
-    board('Revived the most', R2, r => SS.pl[r.i].revived, num, { hint: 'got back up where he fell' }) + '</div>';
+    board('Revives (est.)', R2, r => SS.pl[r.i].revGiven, num, { hint: 'medic next to the body' }) +
+    board('Revived the most (est.)', R2, r => SS.pl[r.i].revived, num, { hint: 'got back up where he fell' }) + '</div>';
   h += `<div class="st-cat">Roles</div><div class="boards">` +
     board('Time as squad / tank leader', R2, r => r.slTime, fmt) +
     board('Time as medic', R2, r => r.roleTime.medic || 0, fmt) +
@@ -1967,8 +1967,12 @@ function renderPlayersTab() {
   drawTable();
   $('tab-players').querySelectorAll('.board li').forEach(li => li.onclick = () => goPlayer(+li.dataset.i));
 }
-// ---------- spawn points destroyed and revives, per player (estimates) ----------
-// Destroyed: from the spawn points found on the map (getSites): the enemy who reached it after its last use.
+// ---------- spawn points destroyed and revives, per player ----------
+// Destroyed, from the in-game scoreboard (matches recorded from October 15, 2026): destroying a spawn point
+// gives combat points, +50 an outpost, +150 a garrison (or tunnel) destroyed by hand, +100 from a distance.
+// A jump of that size in a player's combat score, more than his kills in the same 15 s can explain,
+// is one destruction. A garrison is counted as a tunnel when the map shows an NVA tunnel he reached then.
+// Older recordings: from the spawn points found on the map (getSites), the enemy who reached it after its last use.
 // Revived: a player killed who comes back where he fell (within 15 m, 8 to 150 s later) instead of redeploying.
 // The revive is given to the nearest medic of his team who was within 8 m of the body in the 30 s before.
 // The game logs neither, so both are estimates.
@@ -1976,10 +1980,33 @@ let SITE_STATS = null;
 function siteStats() {
   if (SITE_STATS) return SITE_STATS;
   const pl = P.map(() => ({ gar: 0, out: 0, tun: 0, revGiven: 0, revived: 0 }));
-  for (const c of getSites()) {
-    if (!c.destroyed || c.destroyed.i == null) continue;
-    const k = c.kind === 'garrison' ? 'gar' : c.kind === 'outpost' ? 'out' : c.kind === 'tunnel' ? 'tun' : null;
-    if (k) pl[c.destroyed.i][k]++;
+  const sites = getSites();
+  const fromPoints = (R.stats || []).some(s2 => s2.s.some(r => r[6] > 0));
+  if (fromPoints) {
+    const last = {};
+    for (const snap of R.stats) for (const r of snap.s) {
+      const i = r[0], prev = last[i]; last[i] = { r, t: snap.t }; if (!prev) continue;
+      const p = prev.r, pt = prev.t;
+      const dk = Math.max(0, r[1] - p[1]), dc = r[6] - p[6];
+      if (r[5] !== p[5] || dc <= 0) continue;            // a vehicle destroyed, or a score reset (team switch)
+      const killPts = 3 + 15 * dk;                         // the most his kills and assists can give in 15 s
+      let left = dc;
+      while (left > killPts) {
+        const b = [150, 100, 50].find(v => v <= left); if (!b) break;
+        if (b === 50) pl[i].out++;
+        else {
+          const tunnel = !WW2 && sites.some(c => c.kind === 'tunnel' && c.destroyed && c.destroyed.i === i && c.destroyed.t >= pt - 60 && c.destroyed.t <= snap.t + 60);
+          pl[i][tunnel ? 'tun' : 'gar']++;
+        }
+        left -= b;
+      }
+    }
+  } else {
+    for (const c of sites) {
+      if (!c.destroyed || c.destroyed.i == null) continue;
+      const k = c.kind === 'garrison' ? 'gar' : c.kind === 'outpost' ? 'out' : c.kind === 'tunnel' ? 'tun' : null;
+      if (k) pl[c.destroyed.i][k]++;
+    }
   }
   const deathsOf = new Map();
   for (const k of kills) (deathsOf.get(k.v) || deathsOf.set(k.v, []).get(k.v)).push(k.t);
@@ -2003,7 +2030,7 @@ function siteStats() {
     }
     if (best) { pl[best.i].revGiven++; credited++; }
   }
-  SITE_STATS = { pl, revives, credited };
+  SITE_STATS = { pl, revives, credited, fromPoints };
   return SITE_STATS;
 }
 function goPlayer(i) { window.scrollTo({ top: 0, behavior: 'smooth' }); openPlayer(i); }
