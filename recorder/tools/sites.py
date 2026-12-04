@@ -195,7 +195,8 @@ def destroyed_sites(frames: list, events: list, stats: list, n_players: int, ind
             k += 1
         return None
     cap = {"allies": 99, "axis": 99} if ww2 else {"allies": 8, "axis": 17}
-    other_kind = lambda team: "tunnel" if team == "axis" and not ww2 else "other"
+    # NVA: a tunnel; WW2: an airhead; US in Vietnam: no truck spawns, so a garrison (at the sector line)
+    other_kind = lambda team: "tunnel" if team == "axis" and not ww2 else "other" if ww2 else "garrison"
 
     # 1. what each point is
     cs = []
@@ -211,10 +212,13 @@ def destroyed_sites(frames: list, events: list, stats: list, n_players: int, ind
         c["owner"] = top[0] if top else None
         others = c["n"] - (top[1] if top else 0)
         early = mst is not None and c["t0"] < mst + 90
+        # more than 6 different players: a garrison (NVA: garrison / tunnel); only one squad's members: its outpost
+        c["players"] = len({s["i"] for s in c["sp"]}); c["big"] = c["players"] > 6
         c["kind"] = "HQ" if edge(c["x"], c["y"]) or early else "boat" if is_water(c["x"], c["y"]) \
+            else "garrison" if c["big"] else "outpost" if len(c["squads"]) <= 1 \
             else "garrison" if (others >= 2 and others / c["n"] >= 0.15) or len(c["squads"]) >= 3 else "outpost"
         if c["n"] < 2 and c["kind"] != "HQ": continue
-        if c["kind"] == "garrison" and sectors:
+        if c["kind"] == "garrison" and sectors and (not c["big"] or ww2):
             si = next((k for k, s in enumerate(sectors) if min(s["area"][0][0], s["area"][1][0]) <= c["x"] <= max(s["area"][0][0], s["area"][1][0])
                        and min(s["area"][0][1], s["area"][1][1]) <= c["y"] <= max(s["area"][0][1], s["area"][1][1])), -1)
             mine = "U" if c["team"] == "allies" else "A"
@@ -246,7 +250,9 @@ def destroyed_sites(frames: list, events: list, stats: list, n_players: int, ind
             if a["t1"] <= c["t0"]: a["endCap"] = min(a["endCap"], c["t0"])
             else: c["endCap"] = min(c["endCap"], a["t0"])
         if not to: kept.append(c); continue
-        if math.hypot(to["x"] - c["x"], to["y"] - c["y"]) < 6000 and conc(to, c) >= 3:
+        if c["big"] and not (conc(to, c) >= 3 and (math.hypot(to["x"] - c["x"], to["y"] - c["y"]) < 6000 or (c["team"] == "allies" and not ww2))):
+            kept.append(c); continue   # more than a squad: never an outpost
+        if (math.hypot(to["x"] - c["x"], to["y"] - c["y"]) < 6000 or (c["team"] == "allies" and not ww2)) and conc(to, c) >= 3:
             to["sp"] = sorted(to["sp"] + c["sp"], key=lambda s: s["t"]); to["n"] = len(to["sp"]); to["t0"] = to["sp"][0]["t"]; to["t1"] = to["sp"][-1]["t"]
             to["squads"] |= c["squads"]; c["kind"] = "merged"
         else:

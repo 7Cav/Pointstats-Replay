@@ -566,17 +566,22 @@ function getSites() {
     // patch 1.7: a stopped boat (driver out) is a spawn point for the whole team.
     // Garrison: real use by others than one squad (2+ spawns and 15%+, or 3+ squads); one stray spawn from
     // another squad is a player who just changed squad, so the point stays an outpost.
+    // More than 6 different players (more than a squad): a garrison (NVA: garrison / tunnel), for sure.
+    // Only members of one squad spawning there: that squad's outpost, for sure.
+    c.players = new Set(c.sp.map(s2 => s2.i)).size; c.big = c.players > 6;
     c.kind = edge(c.x, c.y) || early ? 'HQ' : isWater(c.x, c.y) ? 'boat'
+      : c.big ? 'garrison' : c.squads.size <= 1 ? 'outpost'
       : ((others >= 2 && others / c.n >= 0.15) || c.squads.size >= 3) ? 'garrison' : 'outpost';
     if (c.n < 2 && c.kind !== 'HQ') continue;
     // a garrison can only be built in a sector its team holds: in a neutral or enemy sector (from the score,
     // a little before its first spawn) it is something else: the squad's outpost, or another spawn point
-    if (c.kind === 'garrison' && SECTORS.length) {
+    if (c.kind === 'garrison' && SECTORS.length && (!c.big || WW2)) {   // more than a squad on it: a garrison wherever it is (WW2: maybe an airhead)
       const si = SECTORS.findIndex(s2 => { const a = s2.area; return c.x >= Math.min(a[0][0], a[1][0]) && c.x <= Math.max(a[0][0], a[1][0]) && c.y >= Math.min(a[0][1], a[1][1]) && c.y <= Math.max(a[0][1], a[1][1]); }), mine = c.team === 'allies' ? 'U' : 'A';
       const held = [c.t0 - 180, c.t0 - 120, c.t0 - 60, c.t0 - 5].map(ownersAt).filter(Boolean);   // built up to 3 min before its first spawn
       if (si >= 0 && held.length && !held.some(o => o[si] === mine)) {
         const top = Math.max(...Object.values(per).filter((v, k) => Object.keys(per)[k] !== '*'), 0);
-        c.kind = top / c.n >= 0.6 ? 'outpost' : c.team === 'axis' && !WW2 ? 'tunnel' : 'other'; c.notOwn = true;
+        // US in Vietnam: no spawn on trucks, so several squads spawning there = a garrison built right at the sector line
+        c.kind = top / c.n >= 0.6 ? 'outpost' : c.team === 'axis' && !WW2 ? 'tunnel' : WW2 ? 'other' : 'garrison'; c.notOwn = true;
       }
     }
     c.endCap = T1;
@@ -591,7 +596,8 @@ function getSites() {
   }
   // ---- 3. garrisons 200 m apart. Two points used by several squads at the same time closer than that:
   //   - under 60 m: the same garrison (players spawn around it): merged
-  //   - otherwise the weaker one is something else: NVA = a tunnel; US = another spawn point (a parked truck?)
+  //   - otherwise the weaker one is something else: NVA = a tunnel; WW2 = an airhead. US in Vietnam: no truck spawns,
+  //     so it is the same garrison (players spread around it): merged
   //   - used one after the other: the first one was gone when the second one was built
   const conc = (a, c) => c.sp.filter(s2 => a.sp.some(s3 => Math.abs(s3.t - s2.t) < 120)).length;
   const G = cs.filter(c => c.kind === 'garrison').sort((a, b) => b.n - a.n), kept = [];
@@ -603,7 +609,8 @@ function getSites() {
       if (a.t1 <= c.t0) a.endCap = Math.min(a.endCap, c.t0); else c.endCap = Math.min(c.endCap, a.t0);
     }
     if (!to) { kept.push(c); continue; }
-    if (Math.hypot(to.x - c.x, to.y - c.y) < 6000 && conc(to, c) >= 3) {   // same garrison
+    if (c.big && !(conc(to, c) >= 3 && (Math.hypot(to.x - c.x, to.y - c.y) < 6000 || (c.team === 'allies' && !WW2)))) { kept.push(c); continue; }   // more than a squad: never an outpost
+    if ((Math.hypot(to.x - c.x, to.y - c.y) < 6000 || (c.team === 'allies' && !WW2)) && conc(to, c) >= 3) {   // same garrison
       to.sp = to.sp.concat(c.sp).sort((x, y) => x.t - y.t); to.n = to.sp.length; to.t0 = to.sp[0].t; to.t1 = to.sp[to.n - 1].t;
       c.squads.forEach(q => to.squads.add(q)); c.kind = 'merged';
     } else c.kind = conc(to, c) >= 3 ? (c.team === 'axis' && !WW2 ? 'tunnel' : 'other') : 'outpost';
@@ -618,7 +625,7 @@ function getSites() {
   SITES = [];
   for (const c of cs) {
     for (const s2 of c.sp) s2.site = c;
-    c.label = { HQ: 'HQ', boat: 'Boat spawn', outpost: 'Outpost', tunnel: 'Tunnel', other: WW2 ? 'Spawn point (airhead?)' : 'Spawn point (truck?)' }[c.kind] || (c.team === 'axis' && !WW2 ? 'Garrison / tunnel' : 'Garrison');
+    c.label = { HQ: 'HQ', boat: 'Boat spawn', outpost: 'Outpost', tunnel: 'Tunnel', other: 'Spawn point (airhead?)' }[c.kind] || (c.team === 'axis' && !WW2 ? 'Garrison / tunnel' : 'Garrison');
     if (c.kind !== 'HQ' && c.kind !== 'boat') {
       // placed (est.): a leader of that team standing there in the 3 minutes before the first spawn
       let best = null;
@@ -958,7 +965,7 @@ function drawSites(zoom) {
     if ((c.team === 'allies' && !opts.us) || (c.team === 'axis' && !opts.nva)) continue;
     const [x, y] = scr(c.x, c.y), side = c.team === 'allies' ? 'us' : 'nva';
     const dead = c.destroyed && t > c.destroyed.t, stale = !dead && t > c.t1 + 120;
-    const icon = c.kind === 'HQ' ? null : c.kind === 'boat' ? side + '-boat' : c.kind === 'outpost' ? side + '-outpost' : c.kind === 'tunnel' ? 'tunnel' : c.kind === 'other' ? side + '-transport-truck' : side + '-garrison';
+    const icon = c.kind === 'HQ' ? null : c.kind === 'boat' ? side + '-boat' : c.kind === 'outpost' ? side + '-outpost' : c.kind === 'tunnel' ? 'tunnel' : side + '-garrison';   // 'other' (WW2 airhead?) also gets the garrison icon: never a truck
     const wide = c.kind === 'boat' || c.kind === 'other';
     const h = (c.kind === 'HQ' ? 15 : wide ? 16 : 21.5) * z, w = c.kind === 'HQ' ? 22 * z : wide ? 28 * z : 18 * z;
     ctx.globalAlpha = dead ? 0.55 : stale ? 0.5 : 1;
@@ -979,7 +986,7 @@ function drawSites(zoom) {
       (c.kind === 'boat' ? '<br><span style="color:#9aa39b">players spawned on the water: a stopped boat (driver out)</span>' : '') +
       (c.notOwn ? `<br><span style="color:#9aa39b">used by several squads, in a sector its team did not hold: not a garrison${c.team === 'axis' ? ' (a tunnel?)' : ''}</span>` : '') +
       (c.kind === 'tunnel' ? '<br><span style="color:#9aa39b">used by several squads, too close to a garrison to be one: a tunnel</span>' : '') +
-      (c.kind === 'other' ? '<br><span style="color:#9aa39b">used by several squads, too close to a garrison to be one (200 m rule): a parked truck?</span>' : '') });
+      (c.kind === 'other' ? '<br><span style="color:#9aa39b">used by several squads where a garrison cannot be (enemy sector or 200 m rule): an airhead?</span>' : '') });
   }
 }
 // specialists earning support points (est. supply drops): the game logs no drop, but the scoreboard
@@ -1516,7 +1523,7 @@ const KD = P.map(() => '');
   for (let i = 0; i < N; i++) KD[i] = (kc[i] || dc[i]) ? `${kc[i]}/${dc[i]}` : ''; }
 
 const VEH_LABEL = { tank: 'tank', helicopter: 'helicopter', boat: 'boat', vehicle: 'vehicle' };
-const SPAWN_LABEL = { HQ: 'HQ', boat: 'boat (est.)', tunnel: 'tunnel (est.)', other: 'spawn point, a truck? (est.)', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', revive: 'revived where he fell (est.)', start: 'already in game when recording started' };
+const SPAWN_LABEL = { HQ: 'HQ', boat: 'boat (est.)', tunnel: 'tunnel (est.)', other: 'spawn point, an airhead? (est.)', garrison: 'garrison / tunnel (est.)', outpost: 'outpost (est.)', spawn: 'spawn', revive: 'revived where he fell (est.)', start: 'already in game when recording started' };
 const END_LABEL = { killed: '', left: 'left the server', redeploy: 'redeployed / switched', end: 'alive at the end' };
 function openPlayer(i) { selPlayer = i; selLife = null; follow = null; const L = buildLives()[i]; if (L.length) fitLife(mergeLives(L)); renderPlayer(); draw(); drawHist(); cardPlayer = i; renderLive(); if (!$('tab-card').hidden) renderPlayerCard(); }
 const mergeLives = lives => ({ pts: lives.flatMap(L => L.pts), kills: lives.flatMap(L => L.kills) });

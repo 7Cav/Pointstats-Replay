@@ -22,7 +22,7 @@ import sites  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SUMMARIES = ROOT / "data" / "summaries"
-SUMMARY_VERSION = 5
+SUMMARY_VERSION = 7
 ABILITY = re.compile(r"STRIKE|NAPALM|BOMBING RUN|STRAFING|PRECISION|SUPPLY DROP", re.I)
 # weapon -> category (first match wins), Vietnam and WW2 names
 WCAT = [
