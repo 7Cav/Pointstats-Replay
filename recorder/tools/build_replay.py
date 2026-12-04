@@ -44,7 +44,121 @@ def read_lines(folder: Path, name: str) -> list:
     return []
 
 
-def detect_active(sectors: list, frames: list, measured: bool, ysign: int = 1) -> list:
+def detect_active(sectors: list, frames: list, measured: bool, ysign: int = 1,
+                  events: list | None = None, index: dict | None = None, us_side: str = "left to right",
+                  warfare: bool = True) -> list:
+    """Guess the active strongpoint of each sector. Returns, per sector,
+    {"i": index or None, "conf": 0..1, "why": "..."}.
+
+    Warfare with a score history: a sector is only looked at while it could be captured
+    (the next sector of either team, from the score). In those moments it counts
+      - the kills, by where the victim was (closer to a point = more weight), and
+      - the capturing team's players inside each circle in the 2 minutes before a capture.
+    A sector nobody could capture during the match, or with too little fighting, stays
+    unknown ("?" with every possible point) rather than showing a wrong guess.
+    Otherwise (Offensive, Skirmish, old recordings): where players spent time."""
+    scores = [e for e in (events or []) if e.get("a") == "SCORE" and e.get("us") is not None]
+    scores.sort(key=lambda e: e["t"])
+    if not (warfare and scores and sectors):
+        return _detect_by_presence(sectors, frames, measured, ysign)
+    n = len(sectors)
+    centre = [((s["area"][0][0] + s["area"][1][0]) / 2, (s["area"][0][1] + s["area"][1][1]) / 2) for s in sectors]
+    key = {"left to right": lambda c: c[0], "right to left": lambda c: -c[0],
+           "bottom to top": lambda c: c[1], "top to bottom": lambda c: -c[1]}.get(us_side, lambda c: c[0])
+    order = sorted(range(n), key=lambda i: key(centre[i]))      # from the US/Allied side to the other side
+
+    def owners(e):
+        us = min(n, int(e["us"])); ax = min(n - us, int(e["nva"]))
+        own = ["N"] * n
+        for k, si in enumerate(order):
+            own[si] = "U" if k < us else ("A" if k >= n - ax else "N")
+        return own
+
+    def capturable(e):
+        us = min(n, int(e["us"])); ax = min(n - us, int(e["nva"]))
+        out = set()
+        if us < n:
+            out.add(order[us])
+        if ax < n:
+            out.add(order[n - 1 - ax])
+        return out
+
+    end = max([f["t"] for f in frames[-1:]] + [scores[-1]["t"]])
+    windows = [[] for _ in range(n)]
+    for k, e in enumerate(scores):
+        t1 = scores[k + 1]["t"] if k + 1 < len(scores) else end
+        for si in capturable(e):
+            windows[si].append((e["t"], t1))
+    captures = []                                   # (sector, time, team that took it)
+    for a, b in zip(scores, scores[1:]):
+        oa, ob = owners(a), owners(b)
+        for si in range(n):
+            if oa[si] != ob[si]:
+                captures.append((si, b["t"], ob[si] if ob[si] != "N" else ("A" if oa[si] == "U" else "U")))
+
+    pts = [(si, j, p["x"], p["y"], p["r"], max(6000.0, 2.0 * p["r"]))
+           for si, s in enumerate(sectors) for j, p in enumerate(s["strongpoints"])]
+    kill_w = {(si, j): 0.0 for si, j, *_ in pts}
+    cap_w = {(si, j): 0.0 for si, j, *_ in pts}
+    in_window = lambda si, t: any(a <= t <= b for a, b in windows[si])
+
+    kills = []
+    for e in events or []:
+        if e.get("a") in ("KILL", "TEAM KILL") and (index or {}).get(e.get("p2")) is not None:
+            kills.append((e["t"], index[e["p2"]]))
+    kills.sort()
+    pos, last, team = {}, {}, {}                     # current position, last known (t, x, y), team
+    ki, prev_t = 0, None
+    for f in frames:
+        t = f["t"]
+        while ki < len(kills) and kills[ki][0] <= t:
+            kt, v = kills[ki]
+            ki += 1
+            lp = last.get(v)
+            if not lp or kt - lp[0] > 15:
+                continue
+            x, y = lp[1], lp[2]
+            for si, j, px, py, r, sg in pts:
+                if in_window(si, kt):
+                    d2 = (x - px) ** 2 + (y - py) ** 2
+                    if d2 < 9 * sg * sg:
+                        kill_w[(si, j)] += math.exp(-d2 / (2 * sg * sg))
+        if prev_t is not None and pos:
+            dt = min(t - prev_t, 10.0)
+            for si, ct, tm in captures:
+                if ct - 120 <= t <= ct:
+                    for i, (x, y) in pos.items():
+                        if team.get(i) != tm:
+                            continue
+                        for psi, j, px, py, r, sg in pts:
+                            if psi == si and (x - px) ** 2 + (y - py) ** 2 <= (1.3 * r) ** 2:
+                                cap_w[(si, j)] += dt * 0.25
+        for u in f.get("u", []):
+            team[u[0]] = {"allies": "U", "axis": "A"}.get(u[1])
+        for p in f["p"]:
+            if len(p) == 4:
+                pos[p[0]] = (p[1] * 10, p[2] * 10 * ysign)
+                last[p[0]] = (t, *pos[p[0]])
+            else:
+                pos.pop(p[0], None)
+        prev_t = t
+
+    out = []
+    for si, s in enumerate(sectors):
+        if not windows[si]:
+            out.append({"i": None, "conf": 0, "why": "not contested"})
+            continue
+        w = [kill_w[(si, j)] + cap_w[(si, j)] for j in range(len(s["strongpoints"]))]
+        ranked = sorted(range(len(w)), key=w.__getitem__, reverse=True)
+        best, second = w[ranked[0]], (w[ranked[1]] if len(w) > 1 else 0.0)
+        if best < 50 or best < 2 * second:          # too little fighting, or no clear winner
+            out.append({"i": None, "conf": 0, "why": "too little fighting"})
+        else:
+            out.append({"i": ranked[0], "conf": round(best / (sum(w) or 1), 2), "why": "fights"})
+    return out
+
+
+def _detect_by_presence(sectors: list, frames: list, measured: bool, ysign: int = 1) -> list:
     """Guess the active strongpoint of each sector from where players spent time.
     The active point gathers both teams for long periods; the others are mostly empty.
     Returns, per sector, {"i": index or None, "conf": 0..1}."""
@@ -137,8 +251,9 @@ def render(folder: Path) -> str:
     # Both readings are kept so the replay can switch between them.
     ysign = int(base_cfg.get("player_y_sign", maps_cfg.get("player_y_sign", 1)))
     tac["ysign"] = ysign
-    tac["active"] = detect_active(tac["sectors"], frames, measured, ysign)
-    tac["active_alt"] = detect_active(tac["sectors"], frames, measured, -ysign)
+    warfare = (meta.get("game_mode") or "warfare") == "warfare"
+    tac["active"] = detect_active(tac["sectors"], frames, measured, ysign, events, index, tac.get("us_side"), warfare)
+    tac["active_alt"] = detect_active(tac["sectors"], frames, measured, -ysign, events, index, tac.get("us_side"), warfare)
     tac["water"] = water_mask(tac["id"], base_cfg)
     # small markers for the player view (kill, death, team kill)
     from mapdata import data_uri
