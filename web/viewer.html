@@ -191,13 +191,22 @@
   .board li .val { font-variant-numeric: tabular-nums; font-weight: 600; }
   .board li:first-child .nm { font-weight: 650; }
   .board .empty { color: var(--faint); font-size: 12px; }
+  .board li.x { display: none; }
+  .board.open li.x { display: grid; }
+  .board .more { margin-top: 6px; width: 100%; background: none; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); font: inherit; font-size: 11.5px; padding: 3px 0; cursor: pointer; }
+  .board .more:hover { color: var(--text); border-color: var(--faint); }
   .tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 6px; }
   table.st { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
   table.st th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; text-align: right; padding: 6px 8px; cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--line); }
   table.st th:first-child, table.st td:first-child { text-align: left; }
   table.st th.sorted { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
   table.st td { padding: 4px 8px; text-align: right; border-bottom: 1px solid #222a24; white-space: nowrap; }
-  table.st tr:hover td { background: #1b211c; cursor: pointer; }
+  table.st tbody tr:nth-child(even) td { background: #1e2520; }   /* one row in two a little lighter */
+  table.st tr:hover td { background: #2b352d; cursor: pointer; }
+  #stTable td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: inset -1px 0 0 var(--line); }
+  #stTable tbody tr:nth-child(even) td:first-child { background: #1e2520; }
+  #stTable tbody tr:hover td:first-child { background: #2b352d; }
+  #stTable th:first-child { position: sticky; left: 0; z-index: 2; box-shadow: inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line); }
   table.st td .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
   .teams-sum { display: grid; grid-template-columns: 1fr auto 1fr; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
   .teams-sum div { padding: 5px 12px; font-variant-numeric: tabular-nums; border-bottom: 1px solid #222a24; }
@@ -359,14 +368,15 @@
   </div>
   <div class="timeline"><canvas id="hist"></canvas><input type="range" id="scrub" min="0" max="1000" step="0.1" value="0"></div>
 </footer>
-<div id="statsPeek" title="Scroll down or click"><span class="chev">▼</span> Match statistics below <span class="tabsHint">Players · Teams · Tactics · Player card — leaderboards, team charts, trades, kill zones, spawns…</span><span class="chev">▼</span></div>
+<div id="statsPeek" title="Scroll down or click"><span class="chev">▼</span> Match statistics below <span class="tabsHint">Stats · Players · Teams · Tactics · Player card — every player, leaderboards, team charts, trades, kill zones, spawns…</span><span class="chev">▼</span></div>
 </div>
 <section id="stats">
   <div class="st-head">
     <h2 class="st-title">Match statistics</h2>
-    <div class="tabs" role="tablist"><button class="tab on" data-tab="players">Players</button><button class="tab" data-tab="teams">Teams</button><button class="tab" data-tab="tactics">Tactics</button><button class="tab" data-tab="card">Player card</button></div>
+    <div class="tabs" role="tablist"><button class="tab" data-tab="stats">Stats</button><button class="tab on" data-tab="players">Players</button><button class="tab" data-tab="teams">Teams</button><button class="tab" data-tab="tactics">Tactics</button><button class="tab" data-tab="card">Player card</button></div>
     <span class="st-note" id="stNote"></span>
   </div>
+  <div id="tab-stats" hidden></div>
   <div id="tab-players"></div>
   <div id="tab-teams" hidden></div>
   <div id="tab-tactics" hidden></div>
@@ -1864,12 +1874,21 @@ function computeStats() {
 }
 const km = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
 const num = n => Math.round(n).toLocaleString();
+// Top 10 shown; when more players have a value, "Show all" opens the whole list (opts.n: a fixed size, no button)
+const TOP = 10;
 function board(title, rows, val, fmtv, opts = {}) {
-  const list = rows.filter(r => (opts.filter ? opts.filter(r) : true) && val(r) > 0).sort((a, b) => val(b) - val(a)).slice(0, opts.n || 10);
+  const all = rows.filter(r => (opts.filter ? opts.filter(r) : true) && val(r) > 0).sort((a, b) => val(b) - val(a));
+  const list = opts.n ? all.slice(0, opts.n) : all, more = !opts.n && list.length > TOP;
   return `<div class="board"><h4>${title}${opts.hint ? `<span>${opts.hint}</span>` : ''}</h4>` + (list.length ?
-    '<ol>' + list.map((r, k) => `<li data-i="${r.i}" title="Open ${esc(r.name)}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[r.team] || '#888'}"></span><span class="nm">${esc(r.name)}</span><span class="val">${fmtv(val(r), r)}</span></li>`).join('') + '</ol>'
+    '<ol>' + list.map((r, k) => `<li data-i="${r.i}"${k >= TOP && more ? ' class="x"' : ''} title="Open ${esc(r.name)}"><span class="rk">${k + 1}</span><span class="dot" style="background:${C_TEAM[r.team] || '#888'}"></span><span class="nm">${esc(r.name)}</span><span class="val">${fmtv(val(r), r)}</span></li>`).join('') + '</ol>'
+      + (more ? `<button class="more" data-n="${list.length}">Show all ${list.length} ▾</button>` : '')
     : '<div class="empty">Nothing recorded</div>') + '</div>';
 }
+document.addEventListener('click', e => {
+  const b = e.target.closest('.board .more'); if (!b) return;
+  const open = b.closest('.board').classList.toggle('open');
+  b.textContent = open ? `Top ${TOP} only ▴` : `Show all ${b.dataset.n} ▾`;
+});
 function tiles(list) { return '<div class="tiles">' + list.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('') + '</div>'; }
 function renderPlayersTab() {
   const S = computeStats(), R2 = S.rows, sum = f => R2.reduce((n, r) => n + f(r), 0), EXX = computeExtra();
@@ -1960,8 +1979,9 @@ function renderPlayersTab() {
   if (EXX.hasPlat) cols.push(['Platform', r => PLAT_NAME[P[r.i].plat] || '', null], ['Hours on server', r => P[r.i].hours ?? 0, v => Math.round(v)]);
   if (EXX.chat.team + EXX.chat.unit + EXX.chat.all) cols.push(['Chat', r => EXX.pl[r.i].chat]);
   if (S.hasSB) cols.push(['Combat', r => r.sb ? r.sb.combat : 0, num], ['Offense', r => r.sb ? r.sb.offense : 0, num], ['Defense', r => r.sb ? r.sb.defense : 0, num], ['Support', r => r.sb ? r.sb.support : 0, num]);
-  h += `<div class="st-cat">All players <small>click a column to sort, a row to open the player</small></div><div class="tbl-wrap"><table class="st" id="stTable"></table></div>`;
   $('tab-players').innerHTML = h;
+  // the table of every player is the Stats tab, alone
+  $('tab-stats').innerHTML = `<div class="tbl-wrap"><table class="st" id="stTable"></table></div>`;
   let sortK = 3, dir = -1;
   const drawTable = () => {
     const sorted = R2.slice().sort((a, b) => { const x = cols[sortK][1](a), y = cols[sortK][1](b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir; });
@@ -2467,11 +2487,11 @@ function renderStats() {
   ARMOR = null; TAC = null;
   renderPlayersTab();
   document.querySelectorAll('#stats .tab').forEach(x => x.classList.toggle('on', x.dataset.tab === 'players'));
-  $('tab-players').hidden = false; $('tab-teams').hidden = true;
+  $('tab-players').hidden = false; $('tab-teams').hidden = true; $('tab-stats').hidden = true;
   let teamsDone = false, tacDone = false; $('tab-tactics').hidden = true; $('tab-card').hidden = true;
   document.querySelectorAll('#stats .tab').forEach(b => b.onclick = () => {
     document.querySelectorAll('#stats .tab').forEach(x => x.classList.toggle('on', x === b));
-    ['players', 'teams', 'tactics', 'card'].forEach(k => $('tab-' + k).hidden = b.dataset.tab !== k);
+    ['stats', 'players', 'teams', 'tactics', 'card'].forEach(k => $('tab-' + k).hidden = b.dataset.tab !== k);
     if (b.dataset.tab === 'card') renderPlayerCard();
     if (b.dataset.tab === 'teams' && !teamsDone) { renderTeamsTab(); teamsDone = true; }
     if (b.dataset.tab === 'tactics' && !tacDone) { renderTacticsTab(); tacDone = true; }
