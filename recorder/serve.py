@@ -532,7 +532,9 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "hof"]:
                 srv = (parse_qs(url.query).get("server") or [None])[0]
                 game = (parse_qs(url.query).get("game") or [None])[0]
-                dirs = [d.name for d in DATA.iterdir() if d.is_dir()] if DATA.exists() else []
+                # training servers (their name says "training") are left out of the Hall of fame
+                training = lambda k: "training" in ENV.get(f"SERVER_NAME_{k}", k).lower()
+                dirs = [d.name for d in DATA.iterdir() if d.is_dir() and not training(d.name)] if DATA.exists() else []
                 if srv and srv not in dirs:
                     return self.not_found()
                 # Vietnam and WW2 are never added up together: "all servers" means all the servers of one game
@@ -544,6 +546,7 @@ class Handler(BaseHTTPRequestHandler):
                 with _lock:
                     reload_builders()
                     data = hof.hall_of_fame(DATA, names, srv, only)
+                data["servers"] = sorted(dirs)
                 data["server_games"] = {k: kind(k) for k in dirs}
                 data["game"] = kind(srv) if srv else game
                 return self.json(data)

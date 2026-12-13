@@ -97,7 +97,7 @@
 <main>
   <div class="toolbar">
     <div class="tabs" id="tabs"><button class="tab on" data-v="leaders">Leaderboards</button><button class="tab" data-v="records">Records</button><button class="tab" data-v="players">All players</button><button class="tab" data-v="maps">Maps</button><button class="tab" data-v="player" hidden>Player</button></div>
-    <label style="color:var(--muted);font-size:13px">Server <select id="srv"><option value="g:hllv">All Hell Let Loose: Vietnam servers</option></select></label>
+    <label style="color:var(--muted);font-size:13px">Server <select id="srv"><option value="g:hllv">All Hell Let Loose: Vietnam servers</option><option value="g:ww2">All Hell Let Loose: WW2 servers</option></select></label>
     <span class="note" id="note"></span>
   </div>
   <div id="view"><div class="empty-page">Loading…</div></div>
@@ -118,6 +118,7 @@ const PLAT = { pc: 'PC', xbox: 'Xbox', ps: 'PlayStation' };
 // the selector holds "g:hllv" / "g:ww2" (all the servers of one game) or one server's name
 const vn = srv => { const g = H && H.server_games || {}; if (!srv || srv.startsWith('g:')) return (H && H.game || (srv || 'g:hllv').slice(2)) === 'hllv'; return (g[srv] || 'hllv') === 'hllv'; };
 const TA = srv => vn(srv || $('srv').value) ? 'US' : 'Allies', TB = srv => vn(srv || $('srv').value) ? 'NVA' : 'Axis';
+const sname = s => ((H && H.server_names || {})[s] || s).replace(/\s+-\s+/g, ' ');   // "Vietnam - Tac East" -> "Vietnam Tac East"
 const replayUrl = m => `/replay/${encodeURIComponent(m.server)}/${encodeURIComponent(m.match)}`;
 const day = s => s ? new Date(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
 let H = null, view = 'leaders', current = null;
@@ -128,9 +129,11 @@ async function load() {
   const q = !srv || srv.startsWith('g:') ? '?game=' + encodeURIComponent((srv || 'g:hllv').slice(2)) : '?server=' + encodeURIComponent(srv);
   try { const r = await fetch('/api/hof' + q); if (!r.ok) throw new Error(r.status); H = await r.json(); }
   catch (e) { $('view').innerHTML = `<div class="empty-page">Could not load the Hall of fame (${esc(e.message)}). Is the website running?</div>`; return; }
-  const opt = s => `<option value="${esc(s)}">${esc(H.server_names[s] || s)}</option>`, ofGame = g => H.servers.filter(s => (H.server_games[s] || 'hllv') === g);
-  $('srv').innerHTML = `<option value="g:hllv">All Hell Let Loose: Vietnam servers</option>` + ofGame('hllv').map(opt).join('') +
-    (ofGame('ww2').length ? `<option value="g:ww2">All Hell Let Loose WW2 servers</option>` + ofGame('ww2').map(opt).join('') : '');
+  // the two games first, then each server (Vietnam servers, then WW2), training servers left out by the website
+  const opt = s => `<option value="${esc(s)}">${esc(sname(s))}</option>`, ofGame = g => H.servers.filter(s => (H.server_games[s] || 'hllv') === g).sort((a, b) => sname(a).localeCompare(sname(b)));
+  $('srv').innerHTML = `<option value="g:hllv">All Hell Let Loose: Vietnam servers</option>` +
+    (ofGame('ww2').length ? `<option value="g:ww2">All Hell Let Loose: WW2 servers</option>` : '') +
+    ofGame('hllv').map(opt).join('') + ofGame('ww2').map(opt).join('');
   $('srv').value = srv || 'g:hllv';
   for (const a of H.players) { a.kd = a.deaths ? a.kills / a.deaths : a.kills; a.kph = a.alive > 600 ? a.kills / (a.alive / 3600) : 0; a.wr = (a.wins + a.losses) ? a.wins / (a.wins + a.losses) : 0;
     const r = a.roles; a.sl = (r.squadleader || 0) + (r.officer || 0) + (r.spotter || 0); a.tank = (r.tankcommander || 0) + (r.crewman || 0); a.heli = (r.helicopterpilot || 0) + (r.helicopterlogisticsofficer || 0); a.medic = r.medic || 0;
@@ -270,7 +273,7 @@ function playerHTML() {
     `<div class="board"><h4>Weapons<span>kills</span></h4><ol>${Object.entries(a.weapons).map(([w, n], k) => `<li><span class="rk">${k + 1}</span><span class="nm">${esc(w)}</span><span class="val">${n}</span></li>`).join('') || '<div class="empty">No kills</div>'}</ol></div>` +
     `<div class="board"><h4>Roles<span>time alive</span></h4><ol>${roles.map(([r, s], k) => `<li><span class="rk">${k + 1}</span><span class="nm">${esc(ROLE[r] || r)}</span><span class="val">${hrs(s)}</span></li>`).join('')}</ol></div></div>`;
   h += `<div class="st-cat">Matches <small>click a row to open the replay</small></div><div class="tbl-wrap"><table class="st"><thead><tr><th>Date</th><th>Map</th><th>Server</th><th>Team</th><th>Result</th><th>Kills</th><th>Deaths</th><th>Combat</th><th>Support</th><th>Time alive</th><th></th></tr></thead><tbody>` +
-    a.history.map(m => `<tr onclick="location.href='${replayUrl(m)}'"><td>${day(m.start)}</td><td>${esc(m.map)}${m.mode && m.mode !== 'warfare' ? ` <span style="color:var(--faint)">${esc(m.mode)}</span>` : ''}</td><td>${esc(H.server_names[m.server] || m.server)}</td>
+    a.history.map(m => `<tr onclick="location.href='${replayUrl(m)}'"><td>${day(m.start)}</td><td>${esc(m.map)}${m.mode && m.mode !== 'warfare' ? ` <span style="color:var(--faint)">${esc(m.mode)}</span>` : ''}</td><td>${esc(sname(m.server))}</td>
       <td><span class="dot" style="background:${C[m.team] || '#888'}"></span>${m.team === 'allies' ? TA(m.server) : m.team === 'axis' ? TB(m.server) : ''}</td><td class="${m.won === true ? 'win' : m.won === false ? 'loss' : ''}">${m.won === true ? 'won' : m.won === false ? 'lost' : '–'}</td>
       <td>${m.kills}</td><td>${m.deaths}</td><td>${m.combat ?? '–'}</td><td>${m.support ?? '–'}</td><td>${hrs(m.alive)}</td><td><a class="btn" href="${replayUrl(m)}" onclick="event.stopPropagation()">▶ Watch</a></td></tr>`).join('') + '</tbody></table></div>';
   return h;
